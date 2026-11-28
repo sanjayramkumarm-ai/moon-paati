@@ -1,0 +1,22 @@
+{
+  "name": "moon-paati",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Moon Paati — cinematic lunar cooking adventure",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently -k -n web,api -c blue,green \"npm run dev:web\" \"npm run dev:api\"",
+    "dev:web": "npm --workspace @moon-paati/web run dev",
+    "dev:api": "npm --workspace @moon-paati/api run dev",
+    "build": "npm run build --workspace @moon-paati/shared && npm run build --workspace @moon-paati/api && npm run build --workspace @moon-paati/web",
+    "typecheck": "npm run typecheck --workspace @moon-paati/shared && npm run typecheck --workspace @moon-paati/api && npm run typecheck --workspace @moon-paati/web",
+    "test": "npm run test --workspace @moon-paati/shared && npm run test --workspace @moon-paati/api",
+    "lint": "npm run lint --workspace @moon-paati/web && npm run lint --workspace @moon-paati/api",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3"
+  },
+  "engines": { "node": ">=22.0.0", "npm": ">=10.0.0" }
+}
