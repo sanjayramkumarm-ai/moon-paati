@@ -1,4 +1,5 @@
 ﻿import Link from "next/link";
+import ProfilePanel from "../../components/ProfilePanel";
 import "../hub.css";
 
 export default function DashboardPage() {
@@ -36,7 +37,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <p className="hub-note">Prototype screens: progress is not saved yet.</p>
+      <ProfilePanel />
     </main>
   );
 }

@@ -3,9 +3,12 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 
+export type SaveState = { status: "saving" | "saved" | "login" | "error"; xp: number | null };
+
 type Props = {
   stars: number;
   ingredients: string[];
+  save: SaveState;
   onClose: () => void;
 };
 
@@ -50,9 +53,15 @@ const secondary: CSSProperties = {
   color: "#f0d39b",
 };
 
-export default function MissionComplete({ stars, ingredients, onClose }: Props) {
-  const xp = 100 + stars * 100;
+function saveMessage(save: SaveState) {
+  if (save.status === "saving") return "Saving your progress...";
+  if (save.status === "login") return "Log in to save your progress.";
+  if (save.status === "error") return "Could not save. Check that the API is running.";
+  if (save.xp && save.xp > 0) return "+" + save.xp + " XP saved - Vegetable Curry recipe unlocked";
+  return "Saved. You already earned these stars, so no extra XP this time.";
+}
 
+export default function MissionComplete({ stars, ingredients, save, onClose }: Props) {
   return (
     <div role="dialog" aria-label="Mission complete" style={overlay}>
       <div style={card}>
@@ -79,10 +88,15 @@ export default function MissionComplete({ stars, ingredients, onClose }: Props) 
             fontSize: 14,
           }}
         >
-          <div style={{ fontSize: 11, letterSpacing: "0.18em", color: GOLD, marginBottom: 6 }}>
-            REWARDS (PROTOTYPE, NOT SAVED YET)
-          </div>
-          +{xp} XP · Vegetable Curry recipe unlocked
+          <div style={{ fontSize: 11, letterSpacing: "0.18em", color: GOLD, marginBottom: 6 }}>REWARDS</div>
+          {saveMessage(save)}
+          {save.status === "login" && (
+            <div style={{ marginTop: 8 }}>
+              <Link href="/login" style={{ color: "#f0d39b", textDecoration: "underline" }}>
+                Go to login
+              </Link>
+            </div>
+          )}
         </div>
 
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>

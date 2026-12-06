@@ -77,3 +77,28 @@ export async function logout(): Promise<void> {
   await request<void>("/api/auth/logout", "POST");
   notifyAuthChanged(null);
 }
+
+export type PlayerProfile = {
+  xp: number;
+  level: number;
+  completedMissions: { missionId: string; stars: number; completedAt: string }[];
+  unlockedRecipes: string[];
+};
+
+// Returns null when the player is not logged in.
+export async function getProfile(): Promise<PlayerProfile | null> {
+  try {
+    const data = await request<{ profile: PlayerProfile }>("/api/player", "GET");
+    return data.profile;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+export async function completeMission(missionId: string, stars: number) {
+  return request<{ profile: PlayerProfile; xpGained: number }>("/api/player/missions/complete", "POST", {
+    missionId,
+    stars,
+  });
+}
