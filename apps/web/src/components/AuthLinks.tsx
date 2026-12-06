@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AUTH_EVENT, getCurrentUser, logout } from "../lib/api";
 import type { User } from "../lib/api";
@@ -9,6 +9,7 @@ import "../app/auth.css";
 
 export default function AuthLinks() {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
@@ -20,7 +21,7 @@ export default function AuthLinks() {
           if (active) setUser(current);
         })
         .catch(() => {
-          if (active) setUser(null);
+          // Keep the current state if the API cannot be reached for a moment.
         });
     };
 
@@ -31,7 +32,7 @@ export default function AuthLinks() {
       active = false;
       window.removeEventListener(AUTH_EVENT, refresh);
     };
-  }, []);
+  }, [pathname]);
 
   if (!user) {
     return (
