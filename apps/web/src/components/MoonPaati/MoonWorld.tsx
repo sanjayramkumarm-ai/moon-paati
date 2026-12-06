@@ -24,6 +24,7 @@ type WorldProps = {
   viewMode: "back" | "eye";
   input: GameInput;
   playerPosition: MutableRefObject<THREE.Vector3>;
+  collected?: string[];
 };
 
 const LANDMARKS = [
@@ -1155,7 +1156,88 @@ function LunarMountains() {
     </>
   );
 }
-function WorldScene({ input, playerPosition, viewMode }: WorldProps) {
+type Pickup = { id: string; name: string; x: number; z: number; color: string; glow: string };
+
+const INGREDIENT_PICKUPS: Pickup[] = [
+  { id: "tomato", name: "Tomato", x: -25.5, z: -6, color: "#d83b2f", glow: "#ff6a4d" },
+  { id: "carrot", name: "Carrot", x: -21, z: -4, color: "#ee7d22", glow: "#ffa24a" },
+  { id: "onion", name: "Onion", x: -16.5, z: -6, color: "#b784c4", glow: "#d9aef0" },
+];
+
+function findNearbyPickup(position: THREE.Vector3, collected: string[]): Pickup | null {
+  let best: Pickup | null = null;
+  let bestDistance = 3.5;
+
+  for (const pickup of INGREDIENT_PICKUPS) {
+    if (collected.includes(pickup.id)) continue;
+    const dx = position.x - pickup.x;
+    const dz = position.z - pickup.z;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    if (distance < bestDistance) {
+      best = pickup;
+      bestDistance = distance;
+    }
+  }
+
+  return best;
+}
+
+function PickupItem({ pickup }: { pickup: Pickup }) {
+  const group = useRef<THREE.Group>(null);
+  const baseY = useMemo(
+    () => getLunarGroundHeight(pickup.x, pickup.z) + 1.1,
+    [pickup.x, pickup.z]
+  );
+  const squash: [number, number, number] =
+    pickup.id === "onion" ? [1, 0.85, 1] : [1, 1, 1];
+
+  useFrame((state) => {
+    if (!group.current) return;
+    group.current.position.y =
+      baseY + Math.sin(state.clock.elapsedTime * 2 + pickup.x) * 0.15;
+    group.current.rotation.y = state.clock.elapsedTime * 0.8;
+  });
+
+  return (
+    <group ref={group} position={[pickup.x, baseY, pickup.z]}>
+      {pickup.id === "carrot" ? (
+        <mesh rotation={[Math.PI, 0, 0]} castShadow>
+          <coneGeometry args={[0.32, 1.1, 14]} />
+          <meshStandardMaterial color={pickup.color} emissive={pickup.glow} emissiveIntensity={0.6} roughness={0.5} />
+        </mesh>
+      ) : (
+        <mesh castShadow scale={squash}>
+          <sphereGeometry args={[0.45, 20, 16]} />
+          <meshStandardMaterial color={pickup.color} emissive={pickup.glow} emissiveIntensity={0.6} roughness={0.5} />
+        </mesh>
+      )}
+
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.8, 0.04, 8, 32]} />
+        <meshBasicMaterial color={pickup.glow} />
+      </mesh>
+
+      <mesh position={[0, 1.5, 0]}>
+        <cylinderGeometry args={[0.05, 0.05, 3, 8]} />
+        <meshBasicMaterial color={pickup.glow} transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+
+      <pointLight color={pickup.glow} intensity={1.2} distance={6} />
+    </group>
+  );
+}
+
+function IngredientPickups({ collected }: { collected: string[] }) {
+  return (
+    <>
+      {INGREDIENT_PICKUPS.filter((pickup) => !collected.includes(pickup.id)).map((pickup) => (
+        <PickupItem key={pickup.id} pickup={pickup} />
+      ))}
+    </>
+  );
+}
+
+function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldProps) {
 
   return (
     <>
@@ -1222,6 +1304,7 @@ function WorldScene({ input, playerPosition, viewMode }: WorldProps) {
         </mesh>
       ))}
 
+      <IngredientPickups collected={collected} />
       <Astronaut input={input} playerPosition={playerPosition} viewMode={viewMode} />
     </>
   );
@@ -1245,11 +1328,41 @@ export default function MoonWorld() {
 
 
   const stepRef = useRef(0);
+  const collectedRef = useRef<string[]>([]);
+  const [collectedIds, setCollectedIds] = useState<string[]>([]);
   const [missionHint, setMissionHint] = useState(MISSION_STEPS[0]?.hint ?? "");
   const [inventory, setInventory] = useState<string[]>([]);
   const [cooking, setCooking] = useState(false);
 
   const runInteraction = (placeName: string, description: string) => {
+    if (stepRef.current === 1) {
+      const pickup = findNearbyPickup(playerPosition.current, collectedRef.current);
+
+      if (!pickup) {
+        const remaining = INGREDIENT_PICKUPS.length - collectedRef.current.length;
+        setMessage("Find the glowing ingredients around the Greenhouse and press E next to them (" + remaining + " left).");
+        return;
+      }
+
+      collectedRef.current = [...collectedRef.current, pickup.id];
+      setCollectedIds(collectedRef.current);
+      setInventory((items) => (items.includes(pickup.name) ? items : [...items, pickup.name]));
+
+      const remaining = INGREDIENT_PICKUPS.length - collectedRef.current.length;
+
+      if (remaining === 0) {
+        stepRef.current = 2;
+        setMission(MISSION_STEPS[2]?.title ?? "");
+        setMissionHint(MISSION_STEPS[2]?.hint ?? "");
+        setMessage("That is everything. Take the vegetables to Paati's Kitchen.");
+      } else {
+        setMissionHint("Collected " + collectedRef.current.length + " of " + INGREDIENT_PICKUPS.length + ". Look around the Greenhouse.");
+        setMessage("Collected " + pickup.name + ". " + remaining + " more to find.");
+      }
+
+      return;
+    }
+
     if (
       stepRef.current >= MISSION_STEPS.length &&
       placeName.toLowerCase().includes("kitchen")
@@ -1355,7 +1468,7 @@ export default function MoonWorld() {
           camera={{ position: [0, 7, 23], fov: 55, near: 0.1, far: 250 }}
           gl={{ antialias: true, powerPreference: "high-performance" }}
         >
-          <WorldScene input={input} playerPosition={playerPosition} viewMode={viewMode} />
+          <WorldScene input={input} playerPosition={playerPosition} viewMode={viewMode} collected={collectedIds} />
         </Canvas>
       </div>
 
@@ -1500,6 +1613,76 @@ export default function MoonWorld() {
             );
           }}
         />
+      )}
+
+      {mission === (MISSION_STEPS[1]?.title ?? "") && (
+        <div
+          style={{
+            position: "absolute",
+            top: "160px",
+            right: "28px",
+            zIndex: 100,
+            width: 230,
+            padding: "14px 16px",
+            borderRadius: 10,
+            border: "1px solid rgba(201, 166, 107, 0.4)",
+            background: "rgba(14, 21, 32, 0.88)",
+            color: "#f4f0e8",
+            fontSize: 13,
+          }}
+        >
+          <div style={{ fontSize: 11, letterSpacing: "0.18em", color: "#c9a66b", marginBottom: 8 }}>
+            OBJECTIVES
+          </div>
+          {INGREDIENT_PICKUPS.map((pickup) => {
+            const done = collectedIds.includes(pickup.id);
+            return (
+              <div
+                key={pickup.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "3px 0",
+                  color: done ? "#6ee1ad" : "#f4f0e8",
+                }}
+              >
+                <span>Collect {pickup.name}</span>
+                <span>{done ? "1/1" : "0/1"}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {inventory.length > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: "28px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 100,
+            display: "flex",
+            gap: 10,
+          }}
+        >
+          {inventory.map((item) => (
+            <div
+              key={item}
+              style={{
+                padding: "10px 14px",
+                borderRadius: 8,
+                border: "1px solid #c9a66b",
+                background: "rgba(14, 21, 32, 0.9)",
+                color: "#f0d39b",
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              {item}
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="game-controls-hint">

@@ -18,14 +18,14 @@ type Stage = {
 
 const STAGES: Stage[] = [
   {
-    title: "Temper the curry leaves",
+    title: "Temper the spices",
     text: "Hot oil, crackling leaves. Stir when the marker is in the green zone.",
     center: 0.3,
     width: 0.26,
     speed: 0.7,
   },
   {
-    title: "Saute the tomatoes and chillies",
+    title: "Saute the onion, carrot and tomato",
     text: "The tomatoes are softening. Keep the rhythm.",
     center: 0.68,
     width: 0.2,

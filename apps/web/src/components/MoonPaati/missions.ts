@@ -19,7 +19,7 @@ export const MISSION_STEPS: MissionStep[] = [
   {
     id: "harvest",
     title: "Harvest ingredients in the Greenhouse",
-    hint: "Walk to the Greenhouse and press E.",
+    hint: "Find the 3 glowing ingredients around the Greenhouse and press E next to each.",
     place: "greenhouse",
     dialogue:
       "You harvested curry leaves, tomatoes and green chillies. Paati will be so happy. Take them to her kitchen.",
