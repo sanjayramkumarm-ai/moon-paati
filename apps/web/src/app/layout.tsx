@@ -19,6 +19,7 @@ function Header() {
         <Link href="/world">The World</Link>
         <Link href="/how-to-play">How to Play</Link>
         <Link href="/features">Features</Link>
+        <Link href="/dashboard">Dashboard</Link>
         <Link href="/play" className="nav-cta"><span aria-hidden="true">▶</span> PLAY NOW</Link>
       </nav>
     </header>

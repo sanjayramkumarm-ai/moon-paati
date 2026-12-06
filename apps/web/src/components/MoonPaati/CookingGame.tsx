@@ -40,6 +40,12 @@ const STAGES: Stage[] = [
   },
 ];
 
+const FALLBACK_STAGE: Stage = { title: "Cook", text: "", center: 0.5, width: 0.3, speed: 0.8 };
+
+function getStage(index: number): Stage {
+  return STAGES[Math.min(index, STAGES.length - 1)] ?? FALLBACK_STAGE;
+}
+
 const GOLD = "#c9a66b";
 
 const overlay: CSSProperties = {
@@ -111,7 +117,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
 
     const tick = (now: number) => {
       if (!doneRef.current) {
-        const current = STAGES[stageRef.current];
+        const current = getStage(stageRef.current);
         const t = ((now - startRef.current) / 1000) * current.speed;
         const position = Math.abs((t % 2) - 1);
         cursorRef.current = position;
@@ -127,7 +133,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
   const stir = useCallback(() => {
     if (doneRef.current) return;
 
-    const current = STAGES[stageRef.current];
+    const current = getStage(stageRef.current);
     const distance = Math.abs(cursorRef.current - current.center);
 
     let points = 0;
@@ -184,7 +190,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
   const finished = scores.length === STAGES.length;
   const total = scores.reduce((sum, value) => sum + value, 0);
   const stars = total >= 240 ? 3 : total >= 140 ? 2 : total >= 60 ? 1 : 0;
-  const current = STAGES[Math.min(stage, STAGES.length - 1)];
+  const current = getStage(stage);
   const ingredientText =
     ingredients.length > 0
       ? ingredients.join(" · ")

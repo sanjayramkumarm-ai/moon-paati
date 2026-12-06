@@ -1239,13 +1239,13 @@ export default function MoonWorld() {
 
   const playerPosition = useRef(new THREE.Vector3(0, 0, 12));
   const [message, setMessage] = useState("Welcome to the lunar settlement, astronaut.");
-  const [mission, setMission] = useState(MISSION_STEPS[0].title);
+  const [mission, setMission] = useState(MISSION_STEPS[0]?.title ?? "");
   const [mobileControls, setMobileControls] = useState(false);
   const [viewMode, setViewMode] = useState<"back" | "eye">("back");
 
 
   const stepRef = useRef(0);
-  const [missionHint, setMissionHint] = useState(MISSION_STEPS[0].hint);
+  const [missionHint, setMissionHint] = useState(MISSION_STEPS[0]?.hint ?? "");
   const [inventory, setInventory] = useState<string[]>([]);
   const [cooking, setCooking] = useState(false);
 
