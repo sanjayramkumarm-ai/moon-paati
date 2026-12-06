@@ -1,6 +1,7 @@
 "use client";
 import { MISSION_STEPS, resolveInteraction } from "./missions";
 import CookingGame from "./CookingGame";
+import MissionComplete from "./MissionComplete";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
@@ -1341,6 +1342,7 @@ export default function MoonWorld() {
   const [missionHint, setMissionHint] = useState(MISSION_STEPS[0]?.hint ?? "");
   const [inventory, setInventory] = useState<string[]>([]);
   const [cooking, setCooking] = useState(false);
+  const [completeStars, setCompleteStars] = useState<number | null>(null);
 
   const runInteraction = (placeName: string, description: string) => {
     if (stepRef.current === 1) {
@@ -1692,6 +1694,14 @@ export default function MoonWorld() {
         </div>
       </div>
 
+      {completeStars !== null && (
+        <MissionComplete
+          stars={completeStars}
+          ingredients={inventory}
+          onClose={() => setCompleteStars(null)}
+        />
+      )}
+
       {cooking && (
         <CookingGame
           ingredients={inventory}
@@ -1699,6 +1709,7 @@ export default function MoonWorld() {
             setCooking(false);
             if (stars === null) return;
             setMission("Dish served: Lunar Tomato Curry");
+      if (stars >= 1) setCompleteStars(stars);
             setMissionHint("You earned " + stars + " of 3 stars. Press E in the kitchen to cook again.");
             setMessage(
               stars === 3
