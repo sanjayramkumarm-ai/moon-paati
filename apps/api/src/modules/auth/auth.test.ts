@@ -78,12 +78,13 @@ describe("auth", () => {
 
   it("invalidates the old token after logout", async () => {
     const registered = await request(app).post("/api/auth/register").send(good);
-    const cookie = registered.headers["set-cookie"];
+    const cookie = registered.get("Set-Cookie") ?? [];
 
-    const logout = await request(app).post("/api/auth/logout").set("Cookie", cookie ?? []);
-    const reuse = await request(app).get("/api/auth/me").set("Cookie", cookie ?? []);
+    const logout = await request(app).post("/api/auth/logout").set("Cookie", cookie);
+    const reuse = await request(app).get("/api/auth/me").set("Cookie", cookie);
 
     expect(logout.status).toBe(204);
     expect(reuse.status).toBe(401);
   });
 });
+
