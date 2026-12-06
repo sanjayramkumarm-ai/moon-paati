@@ -58,8 +58,8 @@ export function resolveInteraction(
     return {
       nextStep: stepIndex,
       message: description,
-      mission: "All missions complete",
-      hint: "Cooking is coming in the next update.",
+      mission: "Cook Paati's tomato curry",
+      hint: "Press E at Paati's Kitchen to start cooking.",
       rewards: [],
     };
   }
@@ -70,10 +70,10 @@ export function resolveInteraction(
     return {
       nextStep,
       message: step.dialogue,
-      mission: next ? next.title : "All missions complete",
+      mission: next ? next.title : "Cook Paati's tomato curry",
       hint: next
         ? next.hint
-        : "Paati's kitchen is ready. Cooking is coming in the next update.",
+        : "Press E at Paati's Kitchen to start cooking.",
       rewards: step.rewards ?? [],
     };
   }

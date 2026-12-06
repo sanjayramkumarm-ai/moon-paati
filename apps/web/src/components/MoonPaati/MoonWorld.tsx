@@ -1,5 +1,6 @@
 "use client";
 import { MISSION_STEPS, resolveInteraction } from "./missions";
+import CookingGame from "./CookingGame";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
@@ -1218,8 +1219,17 @@ export default function MoonWorld() {
   const stepRef = useRef(0);
   const [missionHint, setMissionHint] = useState(MISSION_STEPS[0].hint);
   const [inventory, setInventory] = useState<string[]>([]);
+  const [cooking, setCooking] = useState(false);
 
   const runInteraction = (placeName: string, description: string) => {
+    if (
+      stepRef.current >= MISSION_STEPS.length &&
+      placeName.toLowerCase().includes("kitchen")
+    ) {
+      setCooking(true);
+      setMessage("Paati: Wash your hands, dear. Tonight we cook lunar tomato curry.");
+      return;
+    }
     const result = resolveInteraction(stepRef.current, placeName, description);
     stepRef.current = result.nextStep;
     setMessage(result.message);
@@ -1446,6 +1456,23 @@ export default function MoonWorld() {
           >▶</button>
         </div>
       </div>
+
+      {cooking && (
+        <CookingGame
+          ingredients={inventory}
+          onFinish={(stars) => {
+            setCooking(false);
+            if (stars === null) return;
+            setMission("Dish served: Lunar Tomato Curry");
+            setMissionHint("You earned " + stars + " of 3 stars. Press E in the kitchen to cook again.");
+            setMessage(
+              stars === 3
+                ? "Paati: Perfect! It tastes just like home."
+                : "Paati: Not bad, dear. Next time, listen to the sizzle."
+            );
+          }}
+        />
+      )}
 
       <div className="game-controls-hint">
         WASD / ARROWS · MOVE <span>•</span> SHIFT · SPRINT <span>•</span> SPACE · JUMP <span>•</span> E · INTERACT
