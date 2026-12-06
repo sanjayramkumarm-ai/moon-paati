@@ -45,8 +45,8 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
 }
 
 // Lets the header know that the player logged in or out.
-function notifyAuthChanged() {
-  window.dispatchEvent(new Event("mp-auth-changed"));
+function notifyAuthChanged(user: User | null) {
+  window.dispatchEvent(new CustomEvent<User | null>("mp-auth-changed", { detail: user }));
 }
 
 export const AUTH_EVENT = "mp-auth-changed";
@@ -63,17 +63,17 @@ export async function getCurrentUser(): Promise<User | null> {
 
 export async function login(email: string, password: string): Promise<User> {
   const data = await request<{ user: User }>("/api/auth/login", "POST", { email, password });
-  notifyAuthChanged();
+  notifyAuthChanged(data.user);
   return data.user;
 }
 
 export async function register(email: string, username: string, password: string): Promise<User> {
   const data = await request<{ user: User }>("/api/auth/register", "POST", { email, username, password });
-  notifyAuthChanged();
+  notifyAuthChanged(data.user);
   return data.user;
 }
 
 export async function logout(): Promise<void> {
   await request<void>("/api/auth/logout", "POST");
-  notifyAuthChanged();
+  notifyAuthChanged(null);
 }

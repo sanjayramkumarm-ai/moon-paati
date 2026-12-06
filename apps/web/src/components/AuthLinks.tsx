@@ -26,11 +26,16 @@ export default function AuthLinks() {
     };
 
     refresh();
-    window.addEventListener(AUTH_EVENT, refresh);
+    const onAuthChanged = (event: Event) => {
+      const detail = (event as CustomEvent<User | null>).detail;
+      if (detail === undefined) refresh();
+      else setUser(detail);
+    };
+    window.addEventListener(AUTH_EVENT, onAuthChanged);
 
     return () => {
       active = false;
-      window.removeEventListener(AUTH_EVENT, refresh);
+      window.removeEventListener(AUTH_EVENT, onAuthChanged);
     };
   }, [pathname]);
 
