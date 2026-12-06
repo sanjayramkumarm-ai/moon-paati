@@ -556,6 +556,9 @@ function pushOutOfHabitats(position: THREE.Vector3, margin: number) {
   }
 }
 
+// Mouse-controlled camera. yaw turns the view, pitch tilts it, distance zooms it.
+const cameraLook = { yaw: Math.PI, pitch: 0.28, distance: 7.3 };
+
 function getLunarGroundHeight(x: number, z: number) {
   const broad =
     Math.sin(x * 0.075) * Math.cos(z * 0.065) * 0.85;
@@ -694,7 +697,13 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
     // Move in the selected world direction.
     if (moving) {
-      const direction = new THREE.Vector3(x, 0, z).normalize();
+      const lookX = Math.sin(cameraLook.yaw);
+      const lookZ = Math.cos(cameraLook.yaw);
+      const direction = new THREE.Vector3(
+        lookX * -z - lookZ * x,
+        0,
+        lookZ * -z + lookX * x
+      ).normalize();
 
       player.current.position.x += direction.x * speed;
       player.current.position.z += direction.z * speed;
@@ -741,43 +750,42 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     // Keep the shared player position updated for interactions.
     playerPosition.current.copy(player.current.position);
 
-    // Calculate the astronaut's actual forward direction.
-    const heading = player.current.rotation.y;
-    const forwardX = Math.sin(heading);
-    const forwardZ = Math.cos(heading);
+    // Mouse-controlled camera: drag to look, wheel to zoom.
+    const yaw = cameraLook.yaw;
+    const lookDirX = Math.sin(yaw);
+    const lookDirZ = Math.cos(yaw);
 
-    // BACK VIEW: camera follows behind the astronaut.
-    // EYE VIEW: camera follows at astronaut eye level.
     if (viewMode === "eye") {
+      const tilt = THREE.MathUtils.clamp(cameraLook.pitch - 0.28, -1.1, 1.1);
+
       desiredCamera.set(
-        player.current.position.x + forwardX * 0.12,
+        player.current.position.x + lookDirX * 0.12,
         player.current.position.y + 3.25,
-        player.current.position.z + forwardZ * 0.12
+        player.current.position.z + lookDirZ * 0.12
       );
 
       lookTarget.set(
-        player.current.position.x + forwardX * 12,
-        player.current.position.y + 3.15,
-        player.current.position.z + forwardZ * 12
+        desiredCamera.x + lookDirX * Math.cos(tilt) * 12,
+        desiredCamera.y - Math.sin(tilt) * 12,
+        desiredCamera.z + lookDirZ * Math.cos(tilt) * 12
       );
-
-      
     } else {
+      const backPitch = Math.max(0.05, cameraLook.pitch);
+      const horizontal = Math.cos(backPitch) * cameraLook.distance;
+      const height = Math.sin(backPitch) * cameraLook.distance;
+
       desiredCamera.set(
-        player.current.position.x - forwardX * 7,
-        player.current.position.y + 3.8,
-        player.current.position.z - forwardZ * 7
+        player.current.position.x - lookDirX * horizontal,
+        player.current.position.y + 1.8 + height,
+        player.current.position.z - lookDirZ * horizontal
       );
 
       lookTarget.set(
-        player.current.position.x + forwardX * 1.5,
+        player.current.position.x + lookDirX * 1.5,
         player.current.position.y + 1.8,
-        player.current.position.z + forwardZ * 1.5
+        player.current.position.z + lookDirZ * 1.5
       );
-
-      
     }
-
     pushOutOfHabitats(desiredCamera, 1.2);
     state.camera.position.lerp(
       desiredCamera,
@@ -1454,6 +1462,92 @@ export default function MoonWorld() {
       window.removeEventListener("blur", blur);
     };
   }, []);
+
+  useEffect(() => {
+    let dragging = false;
+    let rightHeld = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    const insideGame = (target: EventTarget | null) =>
+      target instanceof Element && target.closest(".moon-game") !== null;
+
+    const onUiElement = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest("button, a, input, select, textarea, [role='dialog'], .game-touch-controls") !== null;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!insideGame(event.target) || onUiElement(event.target)) return;
+      if (event.button !== 0 && event.button !== 2) return;
+
+      event.preventDefault();
+      dragging = true;
+      lastX = event.clientX;
+      lastY = event.clientY;
+
+      if (event.button === 2) {
+        rightHeld = true;
+        input.current.forward = true;
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging) return;
+
+      cameraLook.yaw -= (event.clientX - lastX) * 0.005;
+      cameraLook.pitch = THREE.MathUtils.clamp(
+        cameraLook.pitch + (event.clientY - lastY) * 0.004,
+        -0.9,
+        1.25
+      );
+
+      lastX = event.clientX;
+      lastY = event.clientY;
+    };
+
+    const stopDragging = () => {
+      dragging = false;
+
+      if (rightHeld) {
+        rightHeld = false;
+        input.current.forward = false;
+      }
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (!insideGame(event.target) || onUiElement(event.target)) return;
+
+      event.preventDefault();
+      cameraLook.distance = THREE.MathUtils.clamp(
+        cameraLook.distance + event.deltaY * 0.01,
+        3.5,
+        14
+      );
+    };
+
+    const onContextMenu = (event: MouseEvent) => {
+      if (insideGame(event.target)) event.preventDefault();
+    };
+
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", stopDragging);
+    window.addEventListener("pointercancel", stopDragging);
+    window.addEventListener("blur", stopDragging);
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("contextmenu", onContextMenu);
+
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", stopDragging);
+      window.removeEventListener("pointercancel", stopDragging);
+      window.removeEventListener("blur", stopDragging);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("contextmenu", onContextMenu);
+    };
+  }, []);
+
 
   const setDirection = (direction: keyof Controls, pressed: boolean) => {
     input.current[direction] = pressed;
