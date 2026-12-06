@@ -1,4 +1,5 @@
 "use client";
+import { MISSION_STEPS, resolveInteraction } from "./missions";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
@@ -1209,9 +1210,28 @@ export default function MoonWorld() {
 
   const playerPosition = useRef(new THREE.Vector3(0, 0, 12));
   const [message, setMessage] = useState("Welcome to the lunar settlement, astronaut.");
-  const [mission, setMission] = useState("Explore your surroundings");
+  const [mission, setMission] = useState(MISSION_STEPS[0].title);
   const [mobileControls, setMobileControls] = useState(false);
   const [viewMode, setViewMode] = useState<"back" | "eye">("back");
+
+
+  const stepRef = useRef(0);
+  const [missionHint, setMissionHint] = useState(MISSION_STEPS[0].hint);
+  const [inventory, setInventory] = useState<string[]>([]);
+
+  const runInteraction = (placeName: string, description: string) => {
+    const result = resolveInteraction(stepRef.current, placeName, description);
+    stepRef.current = result.nextStep;
+    setMessage(result.message);
+    setMission(result.mission);
+    setMissionHint(result.hint);
+    if (result.rewards.length > 0) {
+      setInventory((items) => [
+        ...items,
+        ...result.rewards.filter((reward) => !items.includes(reward)),
+      ]);
+    }
+  };
 
   useEffect(() => {
     const keyMap: Record<string, keyof Controls> = {
@@ -1260,8 +1280,7 @@ export default function MoonWorld() {
         .sort((a, b) => a.distance - b.distance)[0];
 
       if (nearest && nearest.distance < 9) {
-        setMessage(nearest.description);
-        setMission(`Discovered: ${nearest.name}`);
+        runInteraction(nearest.name, nearest.description);
       } else {
         setMessage("Explore the settlement and approach a marked location.");
       }
@@ -1315,7 +1334,8 @@ export default function MoonWorld() {
       <div className="game-mission">
         <span>ACTIVE MISSION</span>
         <strong>{mission}</strong>
-        <p>Explore the lunar settlement and discover Paati's world.</p>
+        <p>{missionHint}</p>
+        {inventory.length > 0 && <p>Collected: {inventory.join(", ")}</p>}
       </div>
 
       <div className="game-message">
@@ -1378,8 +1398,7 @@ export default function MoonWorld() {
             .sort((a, b) => a.distance - b.distance)[0];
 
           if (nearest && nearest.distance < 9) {
-            setMessage(nearest.description);
-            setMission(`Discovered: ${nearest.name}`);
+            runInteraction(nearest.name, nearest.description);
           } else {
             setMessage("Move closer to a settlement building to interact.");
           }
