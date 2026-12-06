@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { logger } from "./logger.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { playerRouter } from "./modules/player/player.routes.js";
 
 export function createApp() {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp() {
   );
 
   app.use("/api/auth", authRouter);
+  app.use("/api/player", playerRouter);
 
   app.use(notFound);
   app.use(errorHandler);
