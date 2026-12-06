@@ -1,0 +1,17 @@
+﻿import { InferSchemaType, Schema, model } from "mongoose";
+
+const userSchema = new Schema(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
+    username: { type: String, required: true, trim: true, minlength: 3, maxlength: 20 },
+    usernameLower: { type: String, required: true, unique: true },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: ["player", "admin"], default: "player" },
+    // Incremented on logout so older tokens stop working.
+    tokenVersion: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+export type UserRecord = InferSchemaType<typeof userSchema>;
+export const User = model("User", userSchema);
