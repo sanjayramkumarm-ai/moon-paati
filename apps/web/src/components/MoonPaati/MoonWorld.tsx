@@ -530,6 +530,31 @@ function Habitat({
     </group>
   );
 }
+// Circular blockers matching the three habitat footprints.
+const HABITAT_COLLIDERS: [number, number, number][] = [
+  [0, -19, 5.8],
+  [-21, -11, 5.4],
+  [22, -9, 5.6],
+];
+
+function pushOutOfHabitats(position: THREE.Vector3, margin: number) {
+  for (const [cx, cz, radius] of HABITAT_COLLIDERS) {
+    const dx = position.x - cx;
+    const dz = position.z - cz;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    const limit = radius + margin;
+
+    if (distance < limit) {
+      if (distance < 0.0001) {
+        position.x = cx + limit;
+      } else {
+        position.x = cx + (dx / distance) * limit;
+        position.z = cz + (dz / distance) * limit;
+      }
+    }
+  }
+}
+
 function getLunarGroundHeight(x: number, z: number) {
   const broad =
     Math.sin(x * 0.075) * Math.cos(z * 0.065) * 0.85;
@@ -681,6 +706,8 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
         player.current.position.z, -85, 85
       );
 
+      pushOutOfHabitats(player.current.position, 0.6);
+
       // Rotate smoothly towards the direction of travel.
       const targetRotation = Math.atan2(direction.x, direction.z);
 
@@ -750,6 +777,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
       
     }
 
+    pushOutOfHabitats(desiredCamera, 1.2);
     state.camera.position.lerp(
       desiredCamera,
       1 - Math.exp(-7 * delta)
