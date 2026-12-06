@@ -1,6 +1,7 @@
 ﻿import "./globals.css";
 import type { Metadata } from "next";
 import Link from "next/link";
+import AuthLinks from "../components/AuthLinks";
 
 export const metadata: Metadata = {
   title: "MOON PAATI | A Taste of Home, Beyond Earth",
@@ -20,6 +21,7 @@ function Header() {
         <Link href="/how-to-play">How to Play</Link>
         <Link href="/features">Features</Link>
         <Link href="/dashboard">Dashboard</Link>
+        <AuthLinks />
         <Link href="/play" className="nav-cta"><span aria-hidden="true">▶</span> PLAY NOW</Link>
       </nav>
     </header>

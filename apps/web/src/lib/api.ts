@@ -23,12 +23,12 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
   let response: Response;
 
   try {
-    response = await fetch(API_BASE + path, {
-      method,
-      credentials: "include",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const init: RequestInit = { method, credentials: "include" };
+    if (body !== undefined) {
+      init.headers = { "Content-Type": "application/json" };
+      init.body = JSON.stringify(body);
+    }
+    response = await fetch(API_BASE + path, init);
   } catch {
     throw new ApiError(0, "Cannot reach the server. Make sure the API is running.");
   }

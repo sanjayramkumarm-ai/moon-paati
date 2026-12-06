@@ -128,3 +128,47 @@
 .auth-nav-button:hover {
   text-decoration: underline;
 }
+
+.auth-btn {
+  display: inline-block;
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid #9ca3af;
+  background: transparent;
+  color: #f3f4f6 !important;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auth-btn:hover {
+  background: #e5e7eb;
+  border-color: #e5e7eb;
+  color: #111827 !important;
+}
+
+.auth-btn {
+  display: inline-block;
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid #9ca3af;
+  background: transparent;
+  color: #f3f4f6 !important;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auth-btn:hover {
+  background: #e5e7eb;
+  border-color: #e5e7eb;
+  color: #111827 !important;
+}

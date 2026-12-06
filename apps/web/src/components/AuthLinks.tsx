@@ -10,7 +10,6 @@ import "../app/auth.css";
 export default function AuthLinks() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -18,13 +17,10 @@ export default function AuthLinks() {
     const refresh = () => {
       getCurrentUser()
         .then((current) => {
-          if (active) {
-            setUser(current);
-            setReady(true);
-          }
+          if (active) setUser(current);
         })
         .catch(() => {
-          if (active) setReady(true);
+          if (active) setUser(null);
         });
     };
 
@@ -37,10 +33,12 @@ export default function AuthLinks() {
     };
   }, []);
 
-  if (!ready) return null;
-
   if (!user) {
-    return <Link href="/login">Log in</Link>;
+    return (
+      <Link href="/login" className="auth-btn">
+        Log in
+      </Link>
+    );
   }
 
   return (
@@ -48,7 +46,7 @@ export default function AuthLinks() {
       <span className="auth-nav-name">{user.username}</span>
       <button
         type="button"
-        className="auth-nav-button"
+        className="auth-btn"
         onClick={async () => {
           try {
             await logout();
