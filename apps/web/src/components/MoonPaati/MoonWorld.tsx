@@ -6,6 +6,7 @@ import type { SaveState } from "./MissionComplete";
 import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
+import { getGameState, useGameState } from "@/lib/gameState";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
@@ -618,6 +619,11 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   useLayoutEffect(() => {
     const model = astronautModel;
 
+    // Always measure the model at its original size. In development this effect runs twice,
+    // and measuring an already-scaled model would reset it to the wrong size.
+    model.scale.setScalar(1);
+    model.position.set(0, 0, 0);
+
     model.updateMatrixWorld(true);
 
     model.traverse((object) => {
@@ -652,7 +658,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       model.updateMatrixWorld(true);
 
-      console.log("Astronaut ready. Height:", 3.8);
+      console.log("Astronaut ready. Original height:", size.y, "scaled by", scale, "to 3.8");
     } else {
       console.error("Invalid astronaut dimensions:", size);
     }
@@ -1346,6 +1352,7 @@ export default function MoonWorld() {
   const [cooking, setCooking] = useState(false);
   const [completeStars, setCompleteStars] = useState<number | null>(null);
   const [saveState, setSaveState] = useState<SaveState>({ status: "saving", xp: null });
+  const gameState = useGameState();
 
   const runInteraction = (placeName: string, description: string) => {
     if (stepRef.current === 1) {
@@ -1410,6 +1417,7 @@ export default function MoonWorld() {
     };
 
     const down = (event: KeyboardEvent) => {
+      if (getGameState() === "paused") return;
       const key = event.key.toLowerCase();
       if (key === "shift") input.current.sprint = true;
 
@@ -1561,7 +1569,7 @@ export default function MoonWorld() {
   return (
     <div className="moon-game">
       <div className="moon-game-canvas">
-        <Canvas
+        <Canvas frameloop={gameState === "paused" ? "never" : "always"}
           shadows
           dpr={[1, 1.5]}
           camera={{ position: [0, 7, 23], fov: 55, near: 0.1, far: 250 }}
