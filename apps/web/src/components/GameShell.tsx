@@ -2,93 +2,115 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { useProgress } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
+import { setGameState } from "../lib/gameState";
+import PauseLayer from "./PauseLayer";
 
 // Loaded in the browser only. The game code is a large separate download.
 const MoonWorld = dynamic(() => import("@/components/MoonPaati/MoonWorld"), { ssr: false });
 
-type Stage = "files" | "scene" | "ready" | "failed";
-
-const LABEL: Record<Stage, string> = {
-  files: "Loading game files...",
-  scene: "Preparing the lunar world...",
-  ready: "Ready",
-  failed: "The game could not start.",
-};
-
-const PERCENT: Record<Stage, number> = { files: 30, scene: 80, ready: 100, failed: 100 };
-
 const MIN_SHOW_MS = 700;
-const GIVE_UP_MS = 20000;
+const NO_ASSETS_MS = 4000;
+const GIVE_UP_MS = 60000;
 
 export default function GameShell() {
   const holder = useRef<HTMLDivElement>(null);
-  const [stage, setStage] = useState<Stage>("files");
+  const startedAt = useRef(0);
+  const { progress, active, total, errors } = useProgress();
+
+  const [canvasFound, setCanvasFound] = useState(false);
+  const [noAssets, setNoAssets] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [ready, setReady] = useState(false);
   const [gone, setGone] = useState(false);
 
+  // Game state: loading while this page starts, back to loading when the player leaves.
   useEffect(() => {
+    setGameState("loading");
+    return () => setGameState("loading");
+  }, []);
+
+  useEffect(() => {
+    startedAt.current = performance.now();
     const root = holder.current;
-    if (!root) return;
-
-    let cancelled = false;
-    const timers: number[] = [];
-    const startedAt = performance.now();
-
-    const onCanvas = () => {
-      if (cancelled) return;
-      setStage((current) => (current === "files" ? "scene" : current));
-
-      // Two frames later the first picture of the Moon has been drawn.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const wait = Math.max(0, MIN_SHOW_MS - (performance.now() - startedAt));
-          timers.push(
-            window.setTimeout(() => {
-              if (!cancelled) setStage("ready");
-            }, wait)
-          );
-        })
-      );
-    };
+    if (!root) return undefined;
 
     let observer: MutationObserver | null = null;
 
     if (root.querySelector("canvas")) {
-      onCanvas();
+      setCanvasFound(true);
     } else {
       observer = new MutationObserver(() => {
         if (root.querySelector("canvas")) {
           observer?.disconnect();
-          onCanvas();
+          setCanvasFound(true);
         }
       });
       observer.observe(root, { childList: true, subtree: true });
     }
 
-    timers.push(
-      window.setTimeout(() => {
-        if (!cancelled) setStage((current) => (current === "ready" ? current : "failed"));
-      }, GIVE_UP_MS)
+    return () => observer?.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTimedOut(true), GIVE_UP_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!canvasFound || total > 0) return undefined;
+    const timer = window.setTimeout(() => setNoAssets(true), NO_ASSETS_MS);
+    return () => window.clearTimeout(timer);
+  }, [canvasFound, total]);
+
+  const assetsDone = total > 0 && !active && progress >= 100;
+  const canShow = canvasFound && (assetsDone || noAssets);
+
+  useEffect(() => {
+    if (!canShow || ready) return undefined;
+
+    let cancelled = false;
+    let timer = 0;
+
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const wait = Math.max(0, MIN_SHOW_MS - (performance.now() - startedAt.current));
+        timer = window.setTimeout(() => {
+          if (!cancelled) setReady(true);
+        }, wait);
+      })
     );
 
     return () => {
       cancelled = true;
-      observer?.disconnect();
-      timers.forEach((timer) => window.clearTimeout(timer));
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [canShow, ready]);
 
+  // Loading is finished: the game is now "playing" and can be paused.
   useEffect(() => {
-    if (stage !== "ready") return;
+    if (!ready) return undefined;
+    setGameState("playing");
     const timer = window.setTimeout(() => setGone(true), 400);
     return () => window.clearTimeout(timer);
-  }, [stage]);
+  }, [ready]);
+
+  const failed = !ready && (errors.length > 0 || timedOut);
+  const shown = Math.round(progress);
+  const percent = ready ? 100 : canvasFound ? Math.max(20, shown) : 10;
+  const label = canvasFound
+    ? "Loading the astronaut and the lunar world... " + shown + "%"
+    : "Loading game files...";
 
   return (
     <>
       <div ref={holder} style={{ display: "contents" }}>
         <MoonWorld />
       </div>
+
+      <PauseLayer />
 
       {!gone && (
         <div
@@ -105,8 +127,8 @@ export default function GameShell() {
             gap: 18,
             background: "#05080f",
             color: "#f3f4f6",
-            opacity: stage === "ready" ? 0 : 1,
-            pointerEvents: stage === "ready" ? "none" : "auto",
+            opacity: ready ? 0 : 1,
+            pointerEvents: ready ? "none" : "auto",
             transition: "opacity 0.35s ease",
             padding: 24,
             textAlign: "center",
@@ -114,9 +136,11 @@ export default function GameShell() {
         >
           <div style={{ fontSize: 28, letterSpacing: "0.2em", fontWeight: 600 }}>MOON PAATI</div>
 
-          {stage === "failed" ? (
+          {failed ? (
             <>
-              <p style={{ margin: 0, color: "#fca5a5" }}>{LABEL.failed} Your browser may not support WebGL.</p>
+              <p style={{ margin: 0, color: "#fca5a5" }}>
+                {errors.length > 0 ? "Could not load: " + errors[0] : "The game took too long to start."}
+              </p>
               <div style={{ display: "flex", gap: 12 }}>
                 <button type="button" className="auth-btn" onClick={() => window.location.reload()}>
                   Reload
@@ -132,19 +156,12 @@ export default function GameShell() {
                 role="progressbar"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={PERCENT[stage]}
+                aria-valuenow={percent}
                 style={{ width: "min(360px, 80vw)", height: 8, borderRadius: 6, background: "#1f2937", overflow: "hidden" }}
               >
-                <div
-                  style={{
-                    width: PERCENT[stage] + "%",
-                    height: "100%",
-                    background: "#e5e7eb",
-                    transition: "width 0.5s ease",
-                  }}
-                />
+                <div style={{ width: percent + "%", height: "100%", background: "#e5e7eb", transition: "width 0.4s ease" }} />
               </div>
-              <p style={{ margin: 0, color: "#9ca3af", fontSize: 14 }}>{LABEL[stage]}</p>
+              <p style={{ margin: 0, color: "#9ca3af", fontSize: 14 }}>{label}</p>
               <p style={{ margin: 0, color: "#6b7280", fontSize: 13 }}>
                 WASD to move · Shift to sprint · Space to jump · E to interact
               </p>
