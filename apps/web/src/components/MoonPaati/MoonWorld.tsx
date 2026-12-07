@@ -804,11 +804,14 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
       );
     }
     pushOutOfHabitats(desiredCamera, 1.2);
+    desiredCamera.y = Math.max(desiredCamera.y, getLunarGroundHeight(desiredCamera.x, desiredCamera.z) + 0.7);
     state.camera.position.lerp(
       desiredCamera,
       1 - Math.exp(-7 * delta)
     );
 
+    const cameraFloor = getLunarGroundHeight(state.camera.position.x, state.camera.position.z) + 0.7;
+    if (state.camera.position.y < cameraFloor) state.camera.position.y = cameraFloor;
     state.camera.lookAt(lookTarget);
   });
 
@@ -1282,6 +1285,50 @@ function IngredientPickups({ collected }: { collected: string[] }) {
   );
 }
 
+// The sun follows the player, so the shadow map covers a small area around them.
+// Before, it covered the whole 220-unit moon, which made shadows blurry.
+const SUN_OFFSET = { x: -35, y: 45, z: 25 };
+const SUN_SNAP = 0.5;
+
+function SunLight({ playerPosition }: { playerPosition: WorldProps["playerPosition"] }) {
+  const light = useRef<THREE.DirectionalLight>(null);
+
+  useEffect(() => {
+    light.current?.shadow.camera.updateProjectionMatrix();
+  }, []);
+
+  useFrame(() => {
+    const sun = light.current;
+    if (!sun) return;
+    // Snapping stops the shadow edges from shimmering while you walk.
+    const x = Math.round(playerPosition.current.x / SUN_SNAP) * SUN_SNAP;
+    const z = Math.round(playerPosition.current.z / SUN_SNAP) * SUN_SNAP;
+    sun.target.position.set(x, 0, z);
+    sun.position.set(x + SUN_OFFSET.x, SUN_OFFSET.y, z + SUN_OFFSET.z);
+    sun.target.updateMatrixWorld();
+  });
+
+  return (
+    <directionalLight
+      ref={light}
+      position={[SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z]}
+      intensity={2.5}
+      color="#fff1d5"
+      castShadow
+      shadow-mapSize-width={2048}
+      shadow-mapSize-height={2048}
+      shadow-camera-left={-40}
+      shadow-camera-right={40}
+      shadow-camera-top={40}
+      shadow-camera-bottom={-40}
+      shadow-camera-near={1}
+      shadow-camera-far={140}
+      shadow-bias={-0.00015}
+      shadow-normalBias={0.035}
+    />
+  );
+}
+
 function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldProps) {
 
   return (
@@ -1290,22 +1337,7 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
       <fog attach="fog" args={["#111b2a", 65, 165]} />
 
       <ambientLight intensity={1.15} />
-      <directionalLight
-        position={[-35, 45, 25]}
-        intensity={2.5}
-        color="#fff1d5"
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-90}
-        shadow-camera-near={1}
-        shadow-camera-far={180}
-        shadow-bias={-0.00015}
-        shadow-normalBias={0.035}
-      />
+      <SunLight playerPosition={playerPosition} />
       <hemisphereLight args={["#8ba8cc", "#34343b", 0.6]} />
 
       <Stars />
@@ -1621,6 +1653,7 @@ export default function MoonWorld() {
 
     const onPointerMove = (event: PointerEvent) => {
       if (!dragging) return;
+      if (getGameState() !== "playing") return;
 
       cameraLook.yaw -= (event.clientX - lastX) * 0.005;
       cameraLook.pitch = THREE.MathUtils.clamp(
@@ -1646,6 +1679,7 @@ export default function MoonWorld() {
       if (!insideGame(event.target) || onUiElement(event.target)) return;
 
       event.preventDefault();
+      if (getGameState() !== "playing") return;
       cameraLook.distance = THREE.MathUtils.clamp(
         cameraLook.distance + event.deltaY * 0.01,
         3.5,
@@ -1688,7 +1722,7 @@ export default function MoonWorld() {
           shadows
           dpr={[1, 1.5]}
           camera={{ position: [0, 7, 23], fov: 55, near: 0.1, far: 250 }}
-          gl={{ antialias: true, powerPreference: "high-performance" }}
+          gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
         >
           <WorldScene input={input} playerPosition={playerPosition} viewMode={viewMode} collected={collectedIds} />
         </Canvas>
