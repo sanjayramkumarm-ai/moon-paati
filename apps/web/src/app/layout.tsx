@@ -30,7 +30,7 @@ function Header() {
 
 export default function RootLayout({ children }: Readonly<{children: React.ReactNode}>) {
   return (
-    <html lang="en">
+    <html data-scroll-behavior="smooth" lang="en">
       <body>
         <Header />
         <div className="site-main">{children}</div>
