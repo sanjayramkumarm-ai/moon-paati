@@ -618,6 +618,11 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   useLayoutEffect(() => {
     const model = astronautModel;
 
+    // Always measure the model at its original size. In development this effect runs twice,
+    // and measuring an already-scaled model would reset it to the wrong size.
+    model.scale.setScalar(1);
+    model.position.set(0, 0, 0);
+
     model.updateMatrixWorld(true);
 
     model.traverse((object) => {
@@ -652,7 +657,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       model.updateMatrixWorld(true);
 
-      console.log("Astronaut ready. Height:", 3.8);
+      console.log("Astronaut ready. Original height:", size.y, "scaled by", scale, "to 3.8");
     } else {
       console.error("Invalid astronaut dimensions:", size);
     }
