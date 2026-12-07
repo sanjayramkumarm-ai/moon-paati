@@ -6,9 +6,12 @@ import type { CSSProperties } from "react";
 type Props = {
   ingredients: string[];
   onFinish: (stars: number | null) => void;
+  dish?: string;
+  stages?: Stage[];
+  starScores?: [number, number, number];
 };
 
-type Stage = {
+export type Stage = {
   title: string;
   text: string;
   center: number;
@@ -42,8 +45,8 @@ const STAGES: Stage[] = [
 
 const FALLBACK_STAGE: Stage = { title: "Cook", text: "", center: 0.5, width: 0.3, speed: 0.8 };
 
-function getStage(index: number): Stage {
-  return STAGES[Math.min(index, STAGES.length - 1)] ?? FALLBACK_STAGE;
+function getStage(list: Stage[], index: number): Stage {
+  return list[Math.min(index, list.length - 1)] ?? FALLBACK_STAGE;
 }
 
 const GOLD = "#c9a66b";
@@ -100,7 +103,11 @@ const ghostButton: CSSProperties = {
   color: "#f0d39b",
 };
 
-export default function CookingGame({ ingredients, onFinish }: Props) {
+const DEFAULT_CUTOFFS: [number, number, number] = [60, 140, 240];
+
+export default function CookingGame({ ingredients, onFinish, dish, stages, starScores }: Props) {
+  const list = useRef(stages ?? STAGES).current;
+  const cutoffs = useRef<[number, number, number]>(starScores ?? DEFAULT_CUTOFFS).current;
   const [stage, setStage] = useState(0);
   const [scores, setScores] = useState<number[]>([]);
   const [cursor, setCursor] = useState(0);
@@ -117,7 +124,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
 
     const tick = (now: number) => {
       if (!doneRef.current) {
-        const current = getStage(stageRef.current);
+        const current = getStage(list, stageRef.current);
         const t = ((now - startRef.current) / 1000) * current.speed;
         const position = Math.abs((t % 2) - 1);
         cursorRef.current = position;
@@ -133,7 +140,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
   const stir = useCallback(() => {
     if (doneRef.current) return;
 
-    const current = getStage(stageRef.current);
+    const current = getStage(list, stageRef.current);
     const distance = Math.abs(cursorRef.current - current.center);
 
     let points = 0;
@@ -149,7 +156,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
     setFlash(label);
     setScores((previous) => [...previous, points]);
 
-    if (stageRef.current >= STAGES.length - 1) {
+    if (stageRef.current >= list.length - 1) {
       doneRef.current = true;
     } else {
       stageRef.current += 1;
@@ -187,10 +194,10 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
     setFlash("");
   };
 
-  const finished = scores.length === STAGES.length;
+  const finished = scores.length === list.length;
   const total = scores.reduce((sum, value) => sum + value, 0);
-  const stars = total >= 240 ? 3 : total >= 140 ? 2 : total >= 60 ? 1 : 0;
-  const current = getStage(stage);
+  const stars = total >= cutoffs[2] ? 3 : total >= cutoffs[1] ? 2 : total >= cutoffs[0] ? 1 : 0;
+  const current = getStage(list, stage);
   const ingredientText =
     ingredients.length > 0
       ? ingredients.join(" · ")
@@ -199,7 +206,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
   return (
     <div role="dialog" aria-label="Cooking" style={overlay}>
       <div style={card}>
-        <div style={eyebrow}>{"PAATI'S KITCHEN · LUNAR TOMATO CURRY"}</div>
+        <div style={eyebrow}>{dish ?? "PAATI'S KITCHEN · LUNAR TOMATO CURRY"}</div>
 
         {!finished ? (
           <>
@@ -240,7 +247,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
               }}
             >
               <span style={{ fontSize: 13, color: "#8f9bb0" }}>
-                Stage {stage + 1} of {STAGES.length} · {flash}
+                Stage {stage + 1} of {list.length} · {flash}
               </span>
               <button
                 type="button"
@@ -271,7 +278,7 @@ export default function CookingGame({ ingredients, onFinish }: Props) {
             <div style={{ fontSize: 34, color: GOLD, letterSpacing: 6 }}>
               {"★".repeat(stars) + "☆".repeat(3 - stars)}
             </div>
-            <p style={{ color: "#b9c2cf" }}>Score: {total} / 300</p>
+            <p style={{ color: "#b9c2cf" }}>Score: {total} / {list.length * 100}</p>
             <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
               <button type="button" style={button} onClick={restart}>
                 COOK AGAIN
