@@ -1,5 +1,6 @@
 ﻿import Link from "next/link";
 import ProfilePanel from "../../components/ProfilePanel";
+import DashboardWelcome from "../../components/DashboardWelcome";
 import "../hub.css";
 
 export default function DashboardPage() {
@@ -37,6 +38,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <DashboardWelcome />
       <ProfilePanel />
     </main>
   );
