@@ -4,33 +4,33 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { getGameState, pauseGame, resumeGame, useGameState } from "../lib/gameState";
 
+function isPauseKey(event: KeyboardEvent): boolean {
+  return event.key === "Escape" || event.code === "Escape" || event.keyCode === 27;
+}
+
 export default function PauseLayer() {
   const state = useGameState();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat) return;
+      if (!isPauseKey(event) || event.repeat) return;
+
       const current = getGameState();
-      if (current === "playing") pauseGame();
-      else if (current === "paused") resumeGame();
+      if (current === "playing") {
+        event.preventDefault();
+        pauseGame();
+      } else if (current === "paused") {
+        event.preventDefault();
+        resumeGame();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+
+    // Capture phase: runs before any other handler on the page can stop the event.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  if (state === "playing") {
-    return (
-      <button
-        type="button"
-        className="auth-btn"
-        onClick={pauseGame}
-        style={{ position: "fixed", top: 300, right: 45, zIndex: 400 }}
-      >
-        Pause (Esc)
-      </button>
-    );
-  }
-
+  // No on-screen button. Esc is the only way to pause.
   if (state !== "paused") return null;
 
   return (
@@ -53,7 +53,7 @@ export default function PauseLayer() {
     >
       <h2 style={{ margin: "0 0 8px", fontSize: 30, letterSpacing: "0.15em" }}>PAUSED</h2>
       <button type="button" className="auth-btn" style={{ minWidth: 220 }} onClick={resumeGame}>
-        Resume
+        Resume (Esc)
       </button>
       <a href="/settings" target="_blank" rel="noreferrer" className="auth-btn" style={{ minWidth: 220, textAlign: "center" }}>
         Settings (new tab)
@@ -64,4 +64,3 @@ export default function PauseLayer() {
     </div>
   );
 }
-
