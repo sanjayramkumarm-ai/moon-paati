@@ -49,6 +49,10 @@ export async function completeMission(userId: string, missionId: string, stars: 
   if (!rule) throw new AppError(404, "UNKNOWN_MISSION", "That mission does not exist.");
 
   const profile = await getOrCreateProfile(userId);
+  if (rule.requires && !profile.completedMissions.some((m) => m.missionId === rule.requires)) {
+    throw new AppError(403, "MISSION_LOCKED", "Finish the previous mission first.");
+  }
+
   const existing = profile.completedMissions.find((m) => m.missionId === missionId);
 
   let xpGained = 0;

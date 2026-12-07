@@ -9,6 +9,8 @@ type Props = {
   stars: number;
   ingredients: string[];
   save: SaveState;
+  lines?: string[];
+  unlockText?: string;
   onClose: () => void;
 };
 
@@ -53,15 +55,22 @@ const secondary: CSSProperties = {
   color: "#f0d39b",
 };
 
-function saveMessage(save: SaveState) {
+function saveMessage(save: SaveState, unlockText: string) {
   if (save.status === "saving") return "Saving your progress...";
   if (save.status === "login") return "Log in to save your progress.";
   if (save.status === "error") return "Could not save. Check that the API is running.";
-  if (save.xp && save.xp > 0) return "+" + save.xp + " XP saved - Vegetable Curry recipe unlocked";
+  if (save.xp && save.xp > 0) return "+" + save.xp + " XP saved - " + unlockText;
   return "Saved. You already earned these stars, so no extra XP this time.";
 }
 
-export default function MissionComplete({ stars, ingredients, save, onClose }: Props) {
+export default function MissionComplete({
+  stars,
+  ingredients,
+  save,
+  onClose,
+  lines,
+  unlockText = "Vegetable Curry recipe unlocked",
+}: Props) {
   return (
     <div role="dialog" aria-label="Mission complete" style={overlay}>
       <div style={card}>
@@ -71,12 +80,17 @@ export default function MissionComplete({ stars, ingredients, save, onClose }: P
         <h2 style={{ margin: "8px 0 18px", fontSize: 30 }}>Mission Complete!</h2>
 
         <div style={{ textAlign: "left", fontSize: 14, lineHeight: 1.9 }}>
-          {ingredients.map((item) => (
+          {(lines ?? []).map((item) => (
+            <div key={"line-" + item} style={{ color: "#6ee1ad" }}>
+              {"\u2714"} {item}
+            </div>
+          ))}
+          {!lines && ingredients.map((item) => (
             <div key={item} style={{ color: "#6ee1ad" }}>
               ✔ Collected {item}
             </div>
           ))}
-          <div style={{ color: "#6ee1ad" }}>✔ Cooked Lunar Tomato Curry</div>
+          {!lines && <div style={{ color: "#6ee1ad" }}>✔ Cooked Lunar Tomato Curry</div>}
         </div>
 
         <div
@@ -89,7 +103,7 @@ export default function MissionComplete({ stars, ingredients, save, onClose }: P
           }}
         >
           <div style={{ fontSize: 11, letterSpacing: "0.18em", color: GOLD, marginBottom: 6 }}>REWARDS</div>
-          {saveMessage(save)}
+          {saveMessage(save, unlockText)}
           {save.status === "login" && (
             <div style={{ marginTop: 8 }}>
               <Link href="/login" style={{ color: "#f0d39b", textDecoration: "underline" }}>

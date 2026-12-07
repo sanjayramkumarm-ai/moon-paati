@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useProgress } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
 import { setGameState } from "../lib/gameState";
+import HudProgress from "./HudProgress";
 import PauseLayer from "./PauseLayer";
 
 // Loaded in the browser only. The game code is a large separate download.
@@ -110,6 +111,7 @@ export default function GameShell() {
         <MoonWorld />
       </div>
 
+      <HudProgress />
       <PauseLayer />
 
       {!gone && (
