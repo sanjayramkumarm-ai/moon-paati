@@ -9,13 +9,14 @@ import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import SceneLighting from "./scene/Lighting";
+import CameraRig from "./scene/CameraRig";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { Stars, Earth, Rocks, Habitat, LunarTerrain, LunarCorridor, OxygenUnit, LunarNavigationBeacon, LunarMountains } from "./scene/Scenery";
-import { pushOutOfHabitats, cameraLook, smoothLook, FOV_BACK, FOV_EYE, getLunarGroundHeight } from "./scene/world";
+import { pushOutOfHabitats, cameraLook, getLunarGroundHeight } from "./scene/world";
 import "./moon-world.css";
 
 type Controls = {
@@ -54,8 +55,6 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const activeAction = useRef<THREE.AnimationAction | null>(null);
   const verticalVelocity = useRef(0);
 
-  const desiredCamera = useMemo(() => new THREE.Vector3(), []);
-  const lookTarget = useMemo(() => new THREE.Vector3(), []);
 
   const { scene, animations } = useGLTF("/models/astronaut.glb");
   const astronautModel = useMemo(() => cloneSkeleton(scene), [scene]);
@@ -205,67 +204,6 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     // Keep the shared player position updated for interactions.
     playerPosition.current.copy(player.current.position);
 
-    // Mouse-controlled camera: drag to look, wheel to zoom.
-    const yaw = cameraLook.yaw;
-    const lookDirX = Math.sin(yaw);
-    const lookDirZ = Math.cos(yaw);
-
-    if (viewMode === "eye") {
-      const tilt = THREE.MathUtils.clamp(cameraLook.pitch - 0.28, -1.1, 1.1);
-
-      desiredCamera.set(
-        player.current.position.x + lookDirX * 0.12,
-        player.current.position.y + 3.25,
-        player.current.position.z + lookDirZ * 0.12
-      );
-
-      lookTarget.set(
-        desiredCamera.x + lookDirX * Math.cos(tilt) * 12,
-        desiredCamera.y - Math.sin(tilt) * 12,
-        desiredCamera.z + lookDirZ * Math.cos(tilt) * 12
-      );
-    } else {
-      const backPitch = Math.max(0.05, cameraLook.pitch);
-      const horizontal = Math.cos(backPitch) * cameraLook.distance;
-      const height = Math.sin(backPitch) * cameraLook.distance;
-
-      desiredCamera.set(
-        player.current.position.x - lookDirX * horizontal,
-        player.current.position.y + 1.8 + height,
-        player.current.position.z - lookDirZ * horizontal
-      );
-
-      lookTarget.set(
-        player.current.position.x + lookDirX * 1.5,
-        player.current.position.y + 1.8,
-        player.current.position.z + lookDirZ * 1.5
-      );
-    }
-    pushOutOfHabitats(desiredCamera, 1.2);
-    desiredCamera.y = Math.max(desiredCamera.y, getLunarGroundHeight(desiredCamera.x, desiredCamera.z) + 0.7);
-    state.camera.position.lerp(
-      desiredCamera,
-      1 - Math.exp(-7 * delta)
-    );
-
-    const cameraFloor = getLunarGroundHeight(state.camera.position.x, state.camera.position.z) + 0.7;
-    if (state.camera.position.y < cameraFloor) state.camera.position.y = cameraFloor;
-    // Ease the aim point so switching views and turning feel smooth, not snapped.
-    if (smoothLook.distanceTo(lookTarget) > 30) {
-      smoothLook.copy(lookTarget);
-    } else {
-      const aimRate = viewMode === "eye" ? 30 : 16;
-      smoothLook.lerp(lookTarget, 1 - Math.exp(-aimRate * delta));
-    }
-
-    const perspective = state.camera as THREE.PerspectiveCamera;
-    const wantedFov = viewMode === "eye" ? FOV_EYE : FOV_BACK;
-    if (Math.abs(perspective.fov - wantedFov) > 0.02) {
-      perspective.fov = THREE.MathUtils.damp(perspective.fov, wantedFov, 6, delta);
-      perspective.updateProjectionMatrix();
-    }
-
-    state.camera.lookAt(smoothLook);
   });
 
   return (
@@ -431,6 +369,7 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
 
       <IngredientPickups collected={collected} />
       <Astronaut input={input} playerPosition={playerPosition} viewMode={viewMode} />
+      <CameraRig playerPosition={playerPosition} viewMode={viewMode} />
     </>
   );
 }
