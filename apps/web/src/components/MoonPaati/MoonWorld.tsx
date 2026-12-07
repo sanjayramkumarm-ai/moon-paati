@@ -1312,7 +1312,7 @@ function SunLight({ playerPosition }: { playerPosition: WorldProps["playerPositi
     <directionalLight
       ref={light}
       position={[SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z]}
-      intensity={2.5}
+      intensity={SUN}
       color="#fff1d5"
       castShadow
       shadow-mapSize-width={2048}
@@ -1329,6 +1329,12 @@ function SunLight({ playerPosition }: { playerPosition: WorldProps["playerPositi
   );
 }
 
+// LIGHTING: lower AMBIENT/HEMISPHERE for darker shadows, raise them for brighter ones.
+const AMBIENT = 0.55;
+const HEMISPHERE = 0.35;
+const SUN = 3.2;
+const EARTHSHINE = 0.3;
+
 function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldProps) {
 
   return (
@@ -1336,9 +1342,10 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
       <color attach="background" args={["#080d18"]} />
       <fog attach="fog" args={["#111b2a", 65, 165]} />
 
-      <ambientLight intensity={1.15} />
+      <ambientLight intensity={AMBIENT} />
       <SunLight playerPosition={playerPosition} />
-      <hemisphereLight args={["#8ba8cc", "#34343b", 0.6]} />
+      <hemisphereLight args={["#8ba8cc", "#34343b", HEMISPHERE]} />
+      <directionalLight position={[30, 18, -25]} intensity={EARTHSHINE} color="#6f8fc4" />
 
       <Stars />
       <Earth />
@@ -1710,6 +1717,13 @@ export default function MoonWorld() {
     };
   }, []);
 
+
+  // A new visit starts with the default camera, not the angle left from the last one.
+  useEffect(() => {
+    cameraLook.yaw = Math.PI;
+    cameraLook.pitch = 0.28;
+    cameraLook.distance = 7.3;
+  }, []);
 
   const setDirection = (direction: keyof Controls, pressed: boolean) => {
     input.current[direction] = pressed;
