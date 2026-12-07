@@ -26,6 +26,7 @@ export default function AuthLinks() {
     };
 
     refresh();
+
     const onAuthChanged = (event: Event) => {
       const detail = (event as CustomEvent<User | null>).detail;
       if (detail === undefined) refresh();
@@ -49,7 +50,9 @@ export default function AuthLinks() {
 
   return (
     <span className="auth-nav">
-      <span className="auth-nav-name">{user.username}</span>
+      <Link href="/profile" className="auth-btn" title="Open your profile">
+        {user.username}
+      </Link>
       <button
         type="button"
         className="auth-btn"

@@ -1,6 +1,6 @@
 ﻿const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
-export type User = { id: string; email: string; username: string; role: string };
+export type User = { id: string; email: string; username: string; role: string; playerId: string };
 
 export class ApiError extends Error {
   constructor(
@@ -83,6 +83,7 @@ export type PlayerProfile = {
   level: number;
   completedMissions: { missionId: string; stars: number; completedAt: string }[];
   unlockedRecipes: string[];
+  settings: PlayerSettings;
 };
 
 // Returns null when the player is not logged in.
@@ -101,4 +102,21 @@ export async function completeMission(missionId: string, stars: number) {
     missionId,
     stars,
   });
+}
+
+export type PlayerSettings = {
+  musicVolume: number;
+  graphics: "low" | "medium" | "high";
+  mouseSensitivity: number;
+};
+
+export async function updateUsername(username: string): Promise<User> {
+  const data = await request<{ user: User }>("/api/auth/me", "PATCH", { username });
+  notifyAuthChanged(data.user);
+  return data.user;
+}
+
+export async function saveSettings(settings: PlayerSettings): Promise<PlayerProfile> {
+  const data = await request<{ profile: PlayerProfile }>("/api/player/settings", "PUT", settings);
+  return data.profile;
 }

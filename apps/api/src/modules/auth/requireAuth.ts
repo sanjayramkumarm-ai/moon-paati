@@ -1,6 +1,6 @@
 ﻿import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../../utils/appError.js";
-import { SESSION_COOKIE, verifySessionToken } from "./auth.service.js";
+import { SESSION_COOKIE, ensurePlayerNumber, verifySessionToken } from "./auth.service.js";
 import { User } from "./user.model.js";
 
 export async function requireAuth(request: Request, response: Response, next: NextFunction) {
@@ -13,6 +13,8 @@ export async function requireAuth(request: Request, response: Response, next: Ne
   if (!user || user.tokenVersion !== payload.tv) {
     throw new AppError(401, "UNAUTHENTICATED", "Your session is invalid or has expired.");
   }
+
+  await ensurePlayerNumber(user);
 
   response.locals["user"] = user;
   next();

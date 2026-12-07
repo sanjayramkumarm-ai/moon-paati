@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "../lib/api";
+import "../app/auth.css";
 
 export default function DashboardWelcome() {
   const router = useRouter();
@@ -26,9 +27,12 @@ export default function DashboardWelcome() {
   }, [router]);
 
   if (!name) return null;
+
   return (
-    <p className="hub-note">
-      Welcome back, {name}. <Link href="/profile" style={{ textDecoration: "underline" }}>View profile</Link>
-    </p>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", margin: "0 0 16px" }}>
+      <span className="hub-note" style={{ margin: 0 }}>Welcome back, {name}.</span>
+      <Link href="/profile" className="auth-btn">Profile</Link>
+      <Link href="/settings" className="auth-btn">Settings</Link>
+    </div>
   );
 }

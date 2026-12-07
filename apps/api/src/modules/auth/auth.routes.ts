@@ -3,10 +3,11 @@ import type { Response } from "express";
 import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/appError.js";
-import { loginSchema, registerSchema } from "./auth.schemas.js";
+import { loginSchema, registerSchema, updateProfileSchema } from "./auth.schemas.js";
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_MS,
+  changeUsername,
   loginUser,
   registerUser,
   revokeSessions,
@@ -78,4 +79,14 @@ authRouter.post("/logout", async (request, response) => {
 
 authRouter.get("/me", requireAuth, (_request, response) => {
   response.json({ user: toPublicUser(response.locals["user"]) });
+});
+
+authRouter.patch("/me", requireAuth, async (request, response) => {
+  const parsed = updateProfileSchema.safeParse(request.body);
+  if (!parsed.success) {
+    throw new AppError(400, "VALIDATION_ERROR", parsed.error.issues.map((i) => i.message).join("; "));
+  }
+
+  const user = await changeUsername(String(response.locals["user"].id), parsed.data.username);
+  response.json({ user: toPublicUser(user) });
 });

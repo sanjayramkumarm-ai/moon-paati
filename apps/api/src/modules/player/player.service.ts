@@ -4,6 +4,12 @@ import { MISSION_RULES, XP_PER_LEVEL } from "./player.rules.js";
 
 type ProfileDoc = Awaited<ReturnType<typeof getOrCreateProfile>>;
 
+export type PlayerSettings = {
+  musicVolume: number;
+  graphics: "low" | "medium" | "high";
+  mouseSensitivity: number;
+};
+
 export async function getOrCreateProfile(userId: string) {
   return PlayerProfile.findOneAndUpdate(
     { userId },
@@ -22,7 +28,20 @@ export function toPublicProfile(profile: ProfileDoc) {
       completedAt: m.completedAt,
     })),
     unlockedRecipes: [...profile.unlockedRecipes],
+    // Older profiles were created before settings existed, so fall back to the defaults.
+    settings: {
+      musicVolume: profile.settings?.musicVolume ?? 70,
+      graphics: profile.settings?.graphics ?? "medium",
+      mouseSensitivity: profile.settings?.mouseSensitivity ?? 5,
+    },
   };
+}
+
+export async function updateSettings(userId: string, settings: PlayerSettings) {
+  const profile = await getOrCreateProfile(userId);
+  profile.set("settings", settings);
+  await profile.save();
+  return toPublicProfile(profile);
 }
 
 export async function completeMission(userId: string, missionId: string, stars: number) {
