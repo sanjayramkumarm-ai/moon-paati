@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "../lib/api";
@@ -25,5 +26,9 @@ export default function DashboardWelcome() {
   }, [router]);
 
   if (!name) return null;
-  return <p className="hub-note">Welcome back, {name}.</p>;
+  return (
+    <p className="hub-note">
+      Welcome back, {name}. <Link href="/profile" style={{ textDecoration: "underline" }}>View profile</Link>
+    </p>
+  );
 }
