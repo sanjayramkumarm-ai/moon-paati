@@ -7,7 +7,7 @@ import { loginSchema, registerSchema, updateProfileSchema } from "./auth.schemas
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_MS,
-  changeUsername,
+  updateAccount,
   loginUser,
   registerUser,
   revokeSessions,
@@ -87,6 +87,6 @@ authRouter.patch("/me", requireAuth, async (request, response) => {
     throw new AppError(400, "VALIDATION_ERROR", parsed.error.issues.map((i) => i.message).join("; "));
   }
 
-  const user = await changeUsername(String(response.locals["user"].id), parsed.data.username);
+  const user = await updateAccount(String(response.locals["user"].id), parsed.data);
   response.json({ user: toPublicUser(user) });
 });

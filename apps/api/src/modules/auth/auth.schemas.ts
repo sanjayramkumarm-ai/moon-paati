@@ -1,4 +1,5 @@
 ﻿import { z } from "zod";
+import { AVATAR_IDS } from "./avatars.js";
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 // bcrypt only uses the first 72 bytes, so cap the length there.
@@ -12,4 +13,6 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(72),
 });
 
-export const updateProfileSchema = z.object({ username });
+export const updateProfileSchema = z
+  .object({ username: username.optional(), avatar: z.enum(AVATAR_IDS).optional() })
+  .refine((data) => data.username !== undefined || data.avatar !== undefined, { message: "Nothing to update." });

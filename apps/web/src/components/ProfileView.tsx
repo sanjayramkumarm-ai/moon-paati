@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getCurrentUser, getProfile, logout } from "../lib/api";
 import type { PlayerProfile, User } from "../lib/api";
+import Avatar from "./Avatar";
 import "../app/auth.css";
 
 export default function ProfileView() {
@@ -42,8 +43,13 @@ export default function ProfileView() {
 
   return (
     <div>
-      <h2 style={{ margin: "0 0 4px", fontSize: 30 }}>{user.username}</h2>
-      <p style={{ margin: "0 0 22px", color: "#9ca3af" }}>Level {profile.level} · Moon Explorer</p>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 22 }}>
+        <Avatar id={user.avatar} size={72} />
+        <div>
+          <h2 style={{ margin: "0 0 4px", fontSize: 30 }}>{user.username}</h2>
+          <p style={{ margin: 0, color: "#9ca3af" }}>Level {profile.level} {"\u00B7"} Moon Explorer</p>
+        </div>
+      </div>
 
       <p style={row}>Player ID: <strong>{user.playerId}</strong></p>
       <p style={row}>Email: {user.email}</p>

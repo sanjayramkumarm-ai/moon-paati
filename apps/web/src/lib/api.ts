@@ -1,6 +1,6 @@
 ﻿const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
-export type User = { id: string; email: string; username: string; role: string; playerId: string };
+export type User = { id: string; email: string; username: string; role: string; playerId: string; avatar: string };
 
 export class ApiError extends Error {
   constructor(
@@ -119,4 +119,10 @@ export async function updateUsername(username: string): Promise<User> {
 export async function saveSettings(settings: PlayerSettings): Promise<PlayerProfile> {
   const data = await request<{ profile: PlayerProfile }>("/api/player/settings", "PUT", settings);
   return data.profile;
+}
+
+export async function updateAccount(changes: { username: string; avatar: string }): Promise<User> {
+  const data = await request<{ user: User }>("/api/auth/me", "PATCH", changes);
+  notifyAuthChanged(data.user);
+  return data.user;
 }

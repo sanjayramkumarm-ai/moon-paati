@@ -3,14 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { getCurrentUser, updateUsername } from "../lib/api";
+import { getCurrentUser, updateAccount } from "../lib/api";
 import type { User } from "../lib/api";
+import { AVATARS } from "../lib/avatars";
+import Avatar from "./Avatar";
 import "../app/auth.css";
 
 export default function EditProfileForm() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [username, setUsername] = useState("");
+  const [avatar, setAvatar] = useState("astronaut");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,6 +29,7 @@ export default function EditProfileForm() {
         }
         setUser(current);
         setUsername(current.username);
+        setAvatar(current.avatar);
       })
       .catch(() => {
         if (active) setError("Could not load your profile. Is the API running?");
@@ -42,10 +46,11 @@ export default function EditProfileForm() {
     setBusy(true);
 
     try {
-      const updated = await updateUsername(username);
+      const updated = await updateAccount({ username, avatar });
       setUser(updated);
       setUsername(updated.username);
-      setMessage("Username updated.");
+      setAvatar(updated.avatar);
+      setMessage("Profile updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -59,6 +64,33 @@ export default function EditProfileForm() {
     <form onSubmit={onSubmit} style={{ maxWidth: 420 }}>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {message && <p role="status" style={{ color: "#86efac", margin: "0 0 16px" }}>{message}</p>}
+
+      <div className="auth-field">
+        <span>Profile picture</span>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+          {AVATARS.map((option) => {
+            const selected = option.id === avatar;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={selected}
+                title={option.label}
+                onClick={() => setAvatar(option.id)}
+                style={{
+                  padding: 3,
+                  borderRadius: "50%",
+                  border: selected ? "2px solid #f3f4f6" : "2px solid transparent",
+                  background: "transparent",
+                  cursor: "pointer",
+                }}
+              >
+                <Avatar id={option.id} size={52} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <label className="auth-field">
         <span>Username</span>

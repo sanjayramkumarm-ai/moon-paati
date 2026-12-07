@@ -19,6 +19,7 @@ export type PublicUser = {
   role: string;
   createdAt: Date;
   playerId: string;
+  avatar: string;
 };
 
 // 1 -> MP-000001
@@ -33,6 +34,7 @@ export function toPublicUser(user: {
   role: string;
   createdAt: Date;
   playerNumber?: number | null | undefined;
+  avatar?: string | null | undefined;
 }): PublicUser {
   return {
     id: user.id,
@@ -41,6 +43,7 @@ export function toPublicUser(user: {
     role: user.role,
     createdAt: user.createdAt,
     playerId: formatPlayerId(user.playerNumber),
+    avatar: user.avatar ?? "astronaut",
   };
 }
 
@@ -111,13 +114,19 @@ export async function loginUser(input: { email: string; password: string }) {
   return user;
 }
 
-export async function changeUsername(userId: string, username: string) {
+export async function updateAccount(
+  userId: string,
+  changes: { username?: string | undefined; avatar?: string | undefined }
+) {
+  const update: Record<string, string> = {};
+  if (changes.username !== undefined) {
+    update["username"] = changes.username;
+    update["usernameLower"] = changes.username.toLowerCase();
+  }
+  if (changes.avatar !== undefined) update["avatar"] = changes.avatar;
+
   try {
-    return await User.findByIdAndUpdate(
-      userId,
-      { username, usernameLower: username.toLowerCase() },
-      { returnDocument: "after" }
-    ).orFail();
+    return await User.findByIdAndUpdate(userId, update, { returnDocument: "after" }).orFail();
   } catch (error) {
     if (isDuplicateKey(error)) throw new AppError(409, "ACCOUNT_EXISTS", "That username is already taken.");
     throw error;

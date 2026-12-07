@@ -8,6 +8,7 @@ const userSchema = new Schema(
     // Unique player number. Shown to the player as MP-000001.
     playerNumber: { type: Number, unique: true, sparse: true },
     passwordHash: { type: String, required: true, select: false },
+    avatar: { type: String, default: "astronaut" },
     role: { type: String, enum: ["player", "admin"], default: "player" },
     // Incremented on logout so older tokens stop working.
     tokenVersion: { type: Number, default: 0 },
