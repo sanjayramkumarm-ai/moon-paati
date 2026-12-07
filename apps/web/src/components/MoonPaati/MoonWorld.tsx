@@ -6,7 +6,7 @@ import type { SaveState } from "./MissionComplete";
 import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { getGameState, useGameState } from "@/lib/gameState";
+import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
@@ -1353,6 +1353,14 @@ export default function MoonWorld() {
   const [completeStars, setCompleteStars] = useState<number | null>(null);
   const [saveState, setSaveState] = useState<SaveState>({ status: "saving", xp: null });
   const gameState = useGameState();
+
+  // One shared state: cooking and the Mission Complete card are states of the game, not loose flags.
+  useEffect(() => {
+    const current = getGameState();
+    if (completeStars !== null) setGameState("complete");
+    else if (cooking) setGameState("cooking");
+    else if (current === "cooking" || current === "complete") setGameState("playing");
+  }, [cooking, completeStars]);
 
   const runInteraction = (placeName: string, description: string) => {
     if (stepRef.current === 1) {
