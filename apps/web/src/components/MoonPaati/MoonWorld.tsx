@@ -9,7 +9,7 @@ import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
-import { useAnimations, useGLTF } from "@react-three/drei";
+import { Stats, useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
@@ -1758,6 +1758,7 @@ export default function MoonWorld() {
           camera={{ position: [0, 7, 23], fov: 55, near: 0.1, far: 250 }}
           gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
         >
+          {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("debug") && <Stats />}
           <WorldScene input={input} playerPosition={playerPosition} viewMode={viewMode} collected={collectedIds} />
         </Canvas>
       </div>
