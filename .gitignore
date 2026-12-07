@@ -23,3 +23,5 @@ phase-7-backup/
 *.tsbuildinfo
 .next/
 dist/
+
+backups/
