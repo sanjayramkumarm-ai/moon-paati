@@ -848,9 +848,13 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   );
 }
 
+// PERFORMANCE: fewer segments means fewer triangles. 320 was the original.
+const TERRAIN_SEGMENTS = 240;
+const SHADOW_MAP = 1536;
+
 function LunarTerrain() {
   const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(220, 220, 320, 320);
+    const geo = new THREE.PlaneGeometry(220, 220, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
     geo.rotateX(-Math.PI / 2);
 
     const positions = geo.getAttribute("position");
@@ -1335,8 +1339,8 @@ function SunLight({ playerPosition }: { playerPosition: WorldProps["playerPositi
       intensity={SUN}
       color="#fff1d5"
       castShadow
-      shadow-mapSize-width={2048}
-      shadow-mapSize-height={2048}
+      shadow-mapSize-width={SHADOW_MAP}
+      shadow-mapSize-height={SHADOW_MAP}
       shadow-camera-left={-40}
       shadow-camera-right={40}
       shadow-camera-top={40}
