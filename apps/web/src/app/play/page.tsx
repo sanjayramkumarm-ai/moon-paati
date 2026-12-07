@@ -1,5 +1,5 @@
-﻿import MoonWorld from "@/components/MoonPaati/MoonWorld";
+﻿import GameShell from "@/components/GameShell";
 
 export default function PlayPage() {
-  return <MoonWorld />;
+  return <GameShell />;
 }
