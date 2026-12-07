@@ -8,6 +8,7 @@ import type { SaveState } from "./MissionComplete";
 import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
+import SceneLighting from "./scene/Lighting";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -848,9 +849,12 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   );
 }
 
+// PERFORMANCE: fewer segments means fewer triangles. 320 was the original.
+const TERRAIN_SEGMENTS = 240;
+
 function LunarTerrain() {
   const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(220, 220, 320, 320);
+    const geo = new THREE.PlaneGeometry(220, 220, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
     geo.rotateX(-Math.PI / 2);
 
     const positions = geo.getAttribute("position");
@@ -1305,67 +1309,11 @@ function IngredientPickups({ collected }: { collected: string[] }) {
   );
 }
 
-// The sun follows the player, so the shadow map covers a small area around them.
-// Before, it covered the whole 220-unit moon, which made shadows blurry.
-const SUN_OFFSET = { x: -35, y: 45, z: 25 };
-const SUN_SNAP = 0.5;
-
-function SunLight({ playerPosition }: { playerPosition: WorldProps["playerPosition"] }) {
-  const light = useRef<THREE.DirectionalLight>(null);
-
-  useEffect(() => {
-    light.current?.shadow.camera.updateProjectionMatrix();
-  }, []);
-
-  useFrame(() => {
-    const sun = light.current;
-    if (!sun) return;
-    // Snapping stops the shadow edges from shimmering while you walk.
-    const x = Math.round(playerPosition.current.x / SUN_SNAP) * SUN_SNAP;
-    const z = Math.round(playerPosition.current.z / SUN_SNAP) * SUN_SNAP;
-    sun.target.position.set(x, 0, z);
-    sun.position.set(x + SUN_OFFSET.x, SUN_OFFSET.y, z + SUN_OFFSET.z);
-    sun.target.updateMatrixWorld();
-  });
-
-  return (
-    <directionalLight
-      ref={light}
-      position={[SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z]}
-      intensity={SUN}
-      color="#fff1d5"
-      castShadow
-      shadow-mapSize-width={2048}
-      shadow-mapSize-height={2048}
-      shadow-camera-left={-40}
-      shadow-camera-right={40}
-      shadow-camera-top={40}
-      shadow-camera-bottom={-40}
-      shadow-camera-near={1}
-      shadow-camera-far={140}
-      shadow-bias={-0.00015}
-      shadow-normalBias={0.035}
-    />
-  );
-}
-
-// LIGHTING: lower AMBIENT/HEMISPHERE for darker shadows, raise them for brighter ones.
-const AMBIENT = 0.55;
-const HEMISPHERE = 0.35;
-const SUN = 3.2;
-const EARTHSHINE = 0.3;
-
 function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldProps) {
 
   return (
     <>
-      <color attach="background" args={["#080d18"]} />
-      <fog attach="fog" args={["#111b2a", 65, 165]} />
-
-      <ambientLight intensity={AMBIENT} />
-      <SunLight playerPosition={playerPosition} />
-      <hemisphereLight args={["#8ba8cc", "#34343b", HEMISPHERE]} />
-      <directionalLight position={[30, 18, -25]} intensity={EARTHSHINE} color="#6f8fc4" />
+      <SceneLighting playerPosition={playerPosition} />
 
       <Stars />
       <Earth />
