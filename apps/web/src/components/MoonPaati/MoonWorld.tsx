@@ -571,6 +571,11 @@ function pushOutOfHabitats(position: THREE.Vector3, margin: number) {
 // Mouse-controlled camera. yaw turns the view, pitch tilts it, distance zooms it.
 const cameraLook = { yaw: Math.PI, pitch: 0.28, distance: 7.3 };
 
+// 12.4: the aim point eases to its target, and the field of view eases per view.
+const smoothLook = new THREE.Vector3();
+const FOV_BACK = 55;
+const FOV_EYE = 68;
+
 function getLunarGroundHeight(x: number, z: number) {
   const broad =
     Math.sin(x * 0.075) * Math.cos(z * 0.065) * 0.85;
@@ -812,7 +817,22 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
     const cameraFloor = getLunarGroundHeight(state.camera.position.x, state.camera.position.z) + 0.7;
     if (state.camera.position.y < cameraFloor) state.camera.position.y = cameraFloor;
-    state.camera.lookAt(lookTarget);
+    // Ease the aim point so switching views and turning feel smooth, not snapped.
+    if (smoothLook.distanceTo(lookTarget) > 30) {
+      smoothLook.copy(lookTarget);
+    } else {
+      const aimRate = viewMode === "eye" ? 30 : 16;
+      smoothLook.lerp(lookTarget, 1 - Math.exp(-aimRate * delta));
+    }
+
+    const perspective = state.camera as THREE.PerspectiveCamera;
+    const wantedFov = viewMode === "eye" ? FOV_EYE : FOV_BACK;
+    if (Math.abs(perspective.fov - wantedFov) > 0.02) {
+      perspective.fov = THREE.MathUtils.damp(perspective.fov, wantedFov, 6, delta);
+      perspective.updateProjectionMatrix();
+    }
+
+    state.camera.lookAt(smoothLook);
   });
 
   return (
