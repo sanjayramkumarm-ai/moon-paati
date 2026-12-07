@@ -1,5 +1,7 @@
 "use client";
 import { MISSION_STEPS, resolveInteraction } from "./missions";
+import { MISSION_PLANS } from "./missionPlans";
+import type { MissionId } from "./missionPlans";
 import CookingGame from "./CookingGame";
 import MissionComplete from "./MissionComplete";
 import type { SaveState } from "./MissionComplete";
@@ -30,6 +32,12 @@ type WorldProps = {
   playerPosition: MutableRefObject<THREE.Vector3>;
   collected?: string[];
 };
+
+function readMissionId(): MissionId {
+  if (typeof window === "undefined") return "vegetable-hunt";
+  const id = new URLSearchParams(window.location.search).get("mission");
+  return id === "kitchen-setup" || id === "special-recipe" ? id : "vegetable-hunt";
+}
 
 const LANDMARKS = [
   { name: "Paati's Kitchen", position: new THREE.Vector3(0, 0, -17), description: "A warm kitchen waiting to welcome you." },
@@ -1175,11 +1183,31 @@ function LunarMountains() {
 }
 type Pickup = { id: string; name: string; x: number; z: number; color: string; glow: string };
 
-const INGREDIENT_PICKUPS: Pickup[] = [
+const VEGETABLE_PICKUPS: Pickup[] = [
   { id: "tomato", name: "Tomato", x: -25.5, z: -6, color: "#d83b2f", glow: "#ff6a4d" },
   { id: "carrot", name: "Carrot", x: -21, z: -4, color: "#ee7d22", glow: "#ffa24a" },
   { id: "onion", name: "Onion", x: -16.5, z: -6, color: "#b784c4", glow: "#d9aef0" },
 ];
+
+// Glowing items for the other missions. Change x and z to move them.
+const POWER_CELL_PICKUPS: Pickup[] = [
+  { id: "power-cell", name: "Power cell", x: 7, z: -4, color: "#3b9cff", glow: "#7cc4ff" },
+];
+
+const SPICE_PICKUPS: Pickup[] = [
+  { id: "saffron", name: "Saffron", x: -9, z: 3, color: "#e6a817", glow: "#ffd25a" },
+  { id: "cardamom", name: "Cardamom", x: 10, z: 3, color: "#5fae5a", glow: "#9be39a" },
+  { id: "star-anise", name: "Star anise", x: -4, z: -7, color: "#8a4b2a", glow: "#d08a5a" },
+];
+
+const PICKUPS_BY_MISSION: Record<MissionId, Pickup[]> = {
+  "vegetable-hunt": VEGETABLE_PICKUPS,
+  "kitchen-setup": POWER_CELL_PICKUPS,
+  "special-recipe": SPICE_PICKUPS,
+};
+
+// The pickups of the mission being played. Set once when the game opens.
+let INGREDIENT_PICKUPS: Pickup[] = VEGETABLE_PICKUPS;
 
 function findNearbyPickup(position: THREE.Vector3, collected: string[]): Pickup | null {
   let best: Pickup | null = null;
@@ -1339,7 +1367,20 @@ export default function MoonWorld() {
 
   const playerPosition = useRef(new THREE.Vector3(0, 0, 12));
   const [message, setMessage] = useState("Welcome to the lunar settlement, astronaut.");
-  const [mission, setMission] = useState(MISSION_STEPS[0]?.title ?? "");
+  const [missionId] = useState<MissionId>(readMissionId);
+  INGREDIENT_PICKUPS = PICKUPS_BY_MISSION[missionId];
+  const plan = MISSION_PLANS[missionId];
+  const cookingExtras =
+    missionId === "vegetable-hunt"
+      ? {}
+      : {
+          dish: plan.dish,
+          ...(plan.stages ? { stages: plan.stages } : {}),
+          ...(plan.starScores ? { starScores: plan.starScores } : {}),
+        };
+  const completeExtras =
+    missionId === "vegetable-hunt" ? {} : { unlockText: plan.unlockText, lines: plan.checklist ?? [] };
+  const [mission, setMission] = useState(plan.steps[0]?.title ?? "");
   const [mobileControls, setMobileControls] = useState(false);
   const [viewMode, setViewMode] = useState<"back" | "eye">("back");
 
@@ -1347,7 +1388,7 @@ export default function MoonWorld() {
   const stepRef = useRef(0);
   const collectedRef = useRef<string[]>([]);
   const [collectedIds, setCollectedIds] = useState<string[]>([]);
-  const [missionHint, setMissionHint] = useState(MISSION_STEPS[0]?.hint ?? "");
+  const [missionHint, setMissionHint] = useState(plan.steps[0]?.hint ?? "");
   const [inventory, setInventory] = useState<string[]>([]);
   const [cooking, setCooking] = useState(false);
   const [completeStars, setCompleteStars] = useState<number | null>(null);
@@ -1362,7 +1403,73 @@ export default function MoonWorld() {
     else if (current === "cooking" || current === "complete") setGameState("playing");
   }, [cooking, completeStars]);
 
+  const nearPickup = () =>
+    missionId !== "vegetable-hunt" && findNearbyPickup(playerPosition.current, collectedRef.current) !== null;
+
   const runInteraction = (placeName: string, description: string) => {
+    if (missionId !== "vegetable-hunt") {
+      const isKitchenSetup = missionId === "kitchen-setup";
+      const kitchen = LANDMARKS.find((place) => place.name.toLowerCase().includes("kitchen"));
+      const atKitchen = !!kitchen && playerPosition.current.distanceTo(kitchen.position) < 9;
+      const goTo = (index: number) => {
+        stepRef.current = index;
+        setMission(plan.steps[index]?.title ?? "");
+        setMissionHint(plan.steps[index]?.hint ?? "");
+      };
+
+      if (stepRef.current === 0) {
+        const pickup = findNearbyPickup(playerPosition.current, collectedRef.current);
+        if (!pickup) {
+          setMessage(
+            isKitchenSetup
+              ? "Find the glowing power cell and press E next to it."
+              : "Find the glowing rare spices and press E next to each one."
+          );
+          return;
+        }
+
+        collectedRef.current = [...collectedRef.current, pickup.id];
+        setCollectedIds(collectedRef.current);
+        setInventory((items) => (items.includes(pickup.name) ? items : [...items, pickup.name]));
+
+        const remaining = INGREDIENT_PICKUPS.length - collectedRef.current.length;
+        if (remaining === 0) {
+          goTo(1);
+          setMessage(
+            isKitchenSetup
+              ? "Power cell found. Take it to Paati's Kitchen."
+              : "That is every spice. Take them to Paati's Kitchen."
+          );
+        } else {
+          setMissionHint("Collected " + collectedRef.current.length + " of " + INGREDIENT_PICKUPS.length + ".");
+          setMessage("Collected " + pickup.name + ". " + remaining + " more to find.");
+        }
+        return;
+      }
+
+      if (stepRef.current === 1) {
+        if (!atKitchen) {
+          setMessage("Take it to Paati's Kitchen and press E.");
+          return;
+        }
+        goTo(2);
+        setMessage(
+          isKitchenSetup
+            ? "The stove hums back to life. Press E again to test the cooking pot."
+            : "The base is ready. Press E again and cook without burning it."
+        );
+        return;
+      }
+
+      if (!atKitchen) {
+        setMessage("Go to Paati's Kitchen and press E.");
+        return;
+      }
+      setCooking(true);
+      setMessage(isKitchenSetup ? "Paati: Let us see if the pot works." : "Paati: Careful now. This dish must not burn.");
+      return;
+    }
+
     if (stepRef.current === 1) {
       const pickup = findNearbyPickup(playerPosition.current, collectedRef.current);
 
@@ -1459,7 +1566,7 @@ export default function MoonWorld() {
         }))
         .sort((a, b) => a.distance - b.distance)[0];
 
-      if (nearest && nearest.distance < 9) {
+      if (nearest && (nearest.distance < 9 || nearPickup())) {
         runInteraction(nearest.name, nearest.description);
       } else {
         setMessage("Explore the settlement and approach a marked location.");
@@ -1663,7 +1770,7 @@ export default function MoonWorld() {
             }))
             .sort((a, b) => a.distance - b.distance)[0];
 
-          if (nearest && nearest.distance < 9) {
+          if (nearest && (nearest.distance < 9 || nearPickup())) {
             runInteraction(nearest.name, nearest.description);
           } else {
             setMessage("Move closer to a settlement building to interact.");
@@ -1714,7 +1821,7 @@ export default function MoonWorld() {
       </div>
 
       {completeStars !== null && (
-        <MissionComplete
+        <MissionComplete {...completeExtras}
           stars={completeStars}
           save={saveState}
           ingredients={inventory}
@@ -1723,16 +1830,16 @@ export default function MoonWorld() {
       )}
 
       {cooking && (
-        <CookingGame
+        <CookingGame {...cookingExtras}
           ingredients={inventory}
           onFinish={(stars) => {
             setCooking(false);
             if (stars === null) return;
-            setMission("Dish served: Lunar Tomato Curry");
+            setMission(missionId === "vegetable-hunt" ? "Dish served: Lunar Tomato Curry" : "Completed: " + plan.title);
       if (stars >= 1) {
         setCompleteStars(stars);
         setSaveState({ status: "saving", xp: null });
-        completeMission("vegetable-hunt", stars)
+        completeMission(missionId, stars)
           .then((result) => setSaveState({ status: "saved", xp: result.xpGained }))
           .catch((error) =>
             setSaveState({

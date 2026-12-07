@@ -7,7 +7,7 @@ import type { PlayerProfile } from "../lib/api";
 import { MISSIONS } from "../content/gameContent";
 
 // Missions whose gameplay exists in /play. Stage 2 adds the other two.
-const PLAYABLE = ["vegetable-hunt"];
+const PLAYABLE = ["vegetable-hunt", "kitchen-setup", "special-recipe"];
 
 export default function MissionList() {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
@@ -65,7 +65,15 @@ export default function MissionList() {
               {!unlocked ? (
                 <span className="hub-btn hub-btn-off">Locked</span>
               ) : playable ? (
-                <Link href={"/play?mission=" + mission.id} className="hub-btn">
+                <Link
+                  href={"/play?mission=" + mission.id}
+                  prefetch={false}
+                  className="hub-btn"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    window.location.assign("/play?mission=" + mission.id);
+                  }}
+                >
                   {result ? "Play again" : "Start mission"}
                 </Link>
               ) : (
