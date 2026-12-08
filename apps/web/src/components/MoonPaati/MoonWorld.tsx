@@ -12,6 +12,7 @@ import SceneLighting from "./scene/Lighting";
 import SunInSky from "./scene/Sun";
 import CameraRig from "./scene/CameraRig";
 import SettlementLandmarks from "./scene/Landmarks";
+import Characters from "./scene/Characters";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -49,6 +50,7 @@ const LANDMARKS = [
   { name: "Paati's Kitchen", position: new THREE.Vector3(0, 0, -17), description: "A warm kitchen waiting to welcome you." },
   { name: "Lunar Greenhouse", position: new THREE.Vector3(-19, 0, -10), description: "A place to grow fresh ingredients." },
   { name: "Research Station", position: new THREE.Vector3(19, 0, -8), description: "Explore the lunar research facility." },
+  { name: "Research Guide Robot", position: new THREE.Vector3(3, 0, 4), description: "Robot: Beep! I am your guide. Ask me whenever you forget what to do next." },
 ];
 
 function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
@@ -334,6 +336,7 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
       <LunarTerrain />
       <LunarMountains />
       <SettlementLandmarks />
+      <Characters />
 
       <Rocks />
 

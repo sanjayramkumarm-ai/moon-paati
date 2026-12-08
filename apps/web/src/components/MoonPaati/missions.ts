@@ -10,11 +10,11 @@
 export const MISSION_STEPS: MissionStep[] = [
   {
     id: "briefing",
-    title: "Report to the Research Station",
-    hint: "Walk to the Research Station and press E.",
+    title: "Get Paati's order from Mission Control",
+    hint: "Press E at the Research Station, or talk to the robot near the start.",
     place: "research",
     dialogue:
-      "Mission Control: Welcome, astronaut. Paati's recipe needs fresh ingredients, and the Greenhouse has grown them. Head there next.",
+      "Mission Control: Welcome, astronaut. Paati is making tomato curry and needs curry leaves, tomatoes and green chillies. The Greenhouse has grown them. Collect them and bring them to her kitchen.",
   },
   {
     id: "harvest",
@@ -31,7 +31,7 @@ export const MISSION_STEPS: MissionStep[] = [
     hint: "Walk to Paati's Kitchen and press E.",
     place: "kitchen",
     dialogue:
-      "Paati: Ah, my dear, just in time! Let us cook something that tastes like home.",
+      "Paati: Ah, my dear, just in time! Curry leaves, tomatoes and green chillies. Perfect. Come, let us cook something that tastes like home.",
   },
 ];
 

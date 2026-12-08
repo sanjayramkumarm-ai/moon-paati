@@ -23,7 +23,7 @@ export const MISSIONS: Mission[] = [
     summary: "Help Paati gather fresh ingredients from the lunar greenhouse.",
     difficulty: "Easy",
     reward: "Up to 400 XP and the Vegetable Curry recipe",
-    objectives: ["Report to the Research Station", "Harvest ingredients in the Greenhouse", "Bring them to Paati's Kitchen"],
+    objectives: ["Get Paati's order from Mission Control", "Harvest ingredients in the Greenhouse", "Bring them to Paati's Kitchen"],
     available: true,
   },
   {
