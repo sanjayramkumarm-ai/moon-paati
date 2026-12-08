@@ -88,6 +88,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const idleBlend = useRef(0);
   const stillTime = useRef(0);
   const lean = useRef(0);
+  const moveSpeed = useRef(5.5);
 
 
   const { scene, animations } = useGLTF("/models/astronaut.glb");
@@ -191,7 +192,14 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     const moving = Math.abs(x) + Math.abs(z) > 0;
     const sprinting = moving && input.current.sprint;
 
-    const speed = (sprinting ? 9 : 5.5) * Math.min(delta, 0.05);
+    // 15.3: ease between walk speed and run speed so the body follows the animation.
+    if (moving) {
+      const targetSpeed = sprinting ? 9 : 5.5;
+      moveSpeed.current += (targetSpeed - moveSpeed.current) * (1 - Math.exp(-10 * delta));
+    } else {
+      moveSpeed.current = 5.5;
+    }
+    const speed = moveSpeed.current * Math.min(delta, 0.05);
 
     // Move in the selected world direction.
     if (moving) {
@@ -238,6 +246,13 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       if (nextAction) {
         nextAction.reset();
+
+        // Keep the stride in step when changing between walk and run.
+        const from = activeAction.current;
+        if (from && from !== nextAction) {
+          const progress = from.time / from.getClip().duration;
+          nextAction.time = (progress - Math.floor(progress)) * nextAction.getClip().duration;
+        }
         nextAction.setEffectiveTimeScale(sprinting ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
         nextAction.fadeIn(0.2).play();
       }
