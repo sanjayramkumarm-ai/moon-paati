@@ -11,7 +11,7 @@ const SHADOW_MAP = 1536;
 
 // The sun follows the player, so the shadow map covers a small area around them.
 // Before, it covered the whole 220-unit moon, which made shadows blurry.
-const SUN_OFFSET = { x: -35, y: 45, z: 25 };
+export const SUN_OFFSET = { x: -58, y: 32, z: 6 };
 const SUN_SNAP = 0.5;
 
 function SunLight({ playerPosition }: { playerPosition: PlayerPosition }) {
@@ -64,12 +64,12 @@ export default function SceneLighting({ playerPosition }: { playerPosition: Play
   return (
     <>
       <color attach="background" args={["#080d18"]} />
-      <fog attach="fog" args={["#111b2a", 65, 165]} />
+      <fog attach="fog" args={["#0a101b", 85, 200]} />
 
       <ambientLight intensity={AMBIENT} />
       <SunLight playerPosition={playerPosition} />
       <hemisphereLight args={["#8ba8cc", "#34343b", HEMISPHERE]} />
-      <directionalLight position={[30, 18, -25]} intensity={EARTHSHINE} color="#6f8fc4" />
+      <directionalLight position={[0, 22, -60]} intensity={EARTHSHINE} color="#6f8fc4" />
     </>
   );
 }

@@ -9,6 +9,7 @@ import { ApiError, completeMission } from "../../lib/api";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import SceneLighting from "./scene/Lighting";
+import SunInSky from "./scene/Sun";
 import CameraRig from "./scene/CameraRig";
 import SettlementLandmarks from "./scene/Landmarks";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
@@ -326,6 +327,7 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
   return (
     <>
       <SceneLighting playerPosition={playerPosition} />
+      <SunInSky />
 
       <Stars />
       <Earth />
