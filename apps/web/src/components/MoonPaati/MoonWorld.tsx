@@ -67,6 +67,10 @@ const IDLE_MOTION: Record<string, (t: number) => [number, number, number]> = {
   Head: (t) => [Math.sin(t * 1.1 + 1) * 0.03, Math.sin(t * 0.6) * 0.08, 0],
   LeftArm: (t) => [0, 0, Math.sin(t * 1.6) * 0.02],
   RightArm: (t) => [0, 0, -Math.sin(t * 1.6) * 0.02],
+  LeftUpLeg: () => [0, 0, 0],
+  LeftLeg: () => [0, 0, 0],
+  RightUpLeg: () => [0, 0, 0],
+  RightLeg: () => [0, 0, 0],
 };
 
 // 15.2: tuning. Clip speed 1 plays the clip as made. If the feet slide forward over the ground, raise
@@ -75,6 +79,38 @@ const WALK_CLIP_SPEED = 1;
 const RUN_CLIP_SPEED = 1;
 const WALK_LEAN = 0.05;
 const RUN_LEAN = 0.14;
+
+// 15.4: jump pose. If a limb moves the wrong way, change its flip from 1 to -1.
+const JUMP_FLIP_LEGS = 1;
+const JUMP_FLIP_ARMS = 1;
+const JUMP_BONES = ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg", "LeftArm", "RightArm"];
+
+// Each jump bone gets its own bend axes, worked out from the model so nothing is guessed.
+type JumpBone = {
+  name: string;
+  bone: THREE.Object3D;
+  base: THREE.Quaternion;
+  side: THREE.Vector3;
+  forward: THREE.Vector3;
+};
+
+// Leg angles: negative swings the thigh forward, positive bends the knee. Arm angles lift the arm outward.
+function jumpPose(name: string, tuck: number, armsUp: number, crouch: number): { useForward: boolean; angle: number } {
+  const L = JUMP_FLIP_LEGS;
+  const A = JUMP_FLIP_ARMS;
+  switch (name) {
+    case "LeftUpLeg": return { useForward: false, angle: -L * (1.1 * tuck + 0.5 * crouch) };
+    case "LeftLeg": return { useForward: false, angle: L * (1.5 * tuck + 0.95 * crouch) };
+    case "RightUpLeg": return { useForward: false, angle: -L * (0.45 * tuck + 0.5 * crouch) };
+    case "RightLeg": return { useForward: false, angle: L * (0.95 * tuck + 0.95 * crouch) };
+    case "LeftArm": return { useForward: true, angle: A * 0.55 * armsUp };
+    case "RightArm": return { useForward: true, angle: -A * 0.55 * armsUp };
+    default: return { useForward: false, angle: 0 };
+  }
+}
+
+const jumpQuat = new THREE.Quaternion();
+const jumpTarget = new THREE.Quaternion();
 
 const idleEuler = new THREE.Euler();
 const idleQuat = new THREE.Quaternion();
@@ -87,6 +123,11 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const idleBones = useRef<IdleBone[]>([]);
   const idleBlend = useRef(0);
   const stillTime = useRef(0);
+  const jumpBones = useRef<JumpBone[]>([]);
+  const airBlend = useRef(0);
+  const crouch = useRef(0);
+  const wasAirborne = useRef(false);
+  const lastAirVy = useRef(0);
   const lean = useRef(0);
   const moveSpeed = useRef(5.5);
 
@@ -142,6 +183,45 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     } else {
       console.error("Invalid astronaut dimensions:", size);
     }
+  }, [astronautModel]);
+
+  // 15.4: remember the jump bones' starting pose and work out their bend axes from the model.
+  useLayoutEffect(() => {
+    if (jumpBones.current.length > 0) return;
+    astronautModel.updateWorldMatrix(true, true);
+
+    const worldPos = (name: string) =>
+      astronautModel.getObjectByName(name)?.getWorldPosition(new THREE.Vector3());
+
+    // Forward is the way the toes point.
+    const forward = new THREE.Vector3();
+    for (const side of ["Left", "Right"]) {
+      const toe = worldPos(side + "ToeBase");
+      const foot = worldPos(side + "Foot");
+      if (toe && foot) forward.add(toe.sub(foot));
+    }
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-8) forward.set(0, 0, 1);
+    forward.normalize();
+
+    const sideAxis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), forward);
+    const list: JumpBone[] = [];
+    const worldQuat = new THREE.Quaternion();
+
+    for (const name of JUMP_BONES) {
+      const bone = astronautModel.getObjectByName(name);
+      if (!bone) continue;
+      bone.getWorldQuaternion(worldQuat);
+      worldQuat.invert();
+      list.push({
+        name,
+        bone,
+        base: bone.quaternion.clone(),
+        side: sideAxis.clone().applyQuaternion(worldQuat),
+        forward: forward.clone().applyQuaternion(worldQuat),
+      });
+    }
+    jumpBones.current = list;
   }, [astronautModel]);
 
   // 15.1: remember each idle bone's starting pose.
@@ -291,6 +371,42 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
       idleBlend.current = 0;
       if (modelRoot.current) modelRoot.current.position.y = 0;
     }
+
+    // 15.4: tuck in the air, crouch on landing.
+    const airborne = player.current.position.y - groundY > 0.35;
+    if (airborne) {
+      lastAirVy.current = verticalVelocity.current;
+      wasAirborne.current = true;
+    } else if (wasAirborne.current) {
+      wasAirborne.current = false;
+      crouch.current =
+        THREE.MathUtils.clamp(Math.abs(lastAirVy.current) / 4.2, 0.3, 1) * (moving ? 0.5 : 1);
+    }
+
+    airBlend.current += ((airborne ? 1 : 0) - airBlend.current) * (1 - Math.exp(-12 * delta));
+    crouch.current = Math.max(0, crouch.current - delta * 3.5);
+
+    const air = airBlend.current;
+    const dip = crouch.current;
+    const poseWeight = Math.min(1, air + dip);
+
+    if (poseWeight > 0.002) {
+      const rise = verticalVelocity.current / 4.2;
+      const tuck = air * THREE.MathUtils.clamp(0.55 + rise * 0.45, 0.2, 1);
+      const armsUp = air * THREE.MathUtils.clamp(0.6 + rise * 0.4, 0.25, 1);
+      // When no walk or run clip is playing, start from the resting pose so nothing builds up.
+      const clipPlaying = stillTime.current < 0.3;
+
+      for (const item of jumpBones.current) {
+        const pose = jumpPose(item.name, tuck, armsUp, dip);
+        jumpQuat.setFromAxisAngle(pose.useForward ? item.forward : item.side, pose.angle);
+        jumpTarget.copy(item.base).multiply(jumpQuat);
+        if (!clipPlaying) item.bone.quaternion.copy(item.base);
+        item.bone.quaternion.slerp(jumpTarget, poseWeight);
+      }
+    }
+
+    if (modelRoot.current && dip > 0) modelRoot.current.position.y -= 0.14 * dip;
 
     // Keep the shared player position updated for interactions.
     playerPosition.current.copy(player.current.position);
