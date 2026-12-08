@@ -69,6 +69,13 @@ const IDLE_MOTION: Record<string, (t: number) => [number, number, number]> = {
   RightArm: (t) => [0, 0, -Math.sin(t * 1.6) * 0.02],
 };
 
+// 15.2: tuning. Clip speed 1 plays the clip as made. If the feet slide forward over the ground, raise
+// the number. If they slide backward, lower it. Lean is how far the body tips forward, in radians.
+const WALK_CLIP_SPEED = 1;
+const RUN_CLIP_SPEED = 1;
+const WALK_LEAN = 0.05;
+const RUN_LEAN = 0.14;
+
 const idleEuler = new THREE.Euler();
 const idleQuat = new THREE.Quaternion();
 
@@ -80,6 +87,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const idleBones = useRef<IdleBone[]>([]);
   const idleBlend = useRef(0);
   const stillTime = useRef(0);
+  const lean = useRef(0);
 
 
   const { scene, animations } = useGLTF("/models/astronaut.glb");
@@ -230,12 +238,17 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       if (nextAction) {
         nextAction.reset();
-        nextAction.setEffectiveTimeScale(1);
+        nextAction.setEffectiveTimeScale(sprinting ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
         nextAction.fadeIn(0.2).play();
       }
 
       activeAction.current = nextAction;
     }
+
+    // 15.2: lean forward while moving, upright when standing.
+    const leanTarget = moving ? (sprinting ? RUN_LEAN : WALK_LEAN) : 0;
+    lean.current += (leanTarget - lean.current) * (1 - Math.exp(-8 * delta));
+    if (modelRoot.current) modelRoot.current.rotation.x = lean.current;
 
     // 15.1: idle breathing and head movement, only while standing still on the ground.
     if (moving) stillTime.current = 0;
