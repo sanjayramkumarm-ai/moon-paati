@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { CRATER_DATA } from "./world";
+import { CRATER_DATA, HABITAT_COLLIDERS, getLunarGroundHeight } from "./world";
 
 export function Stars() {
   const positions = useMemo(() => {
@@ -103,38 +103,64 @@ export function Crater({
   );
 }
 
+// 13.1: rocks sit on the real ground height and are drawn as one batch (cheap).
+const ROCK_COUNT = 220;
+
 export function Rocks() {
-  const rocks = useMemo(() => {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const instances = mesh.current;
+    if (!instances) return;
+
     let seed = 17;
     const random = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    return Array.from({ length: 100 }, (_, i) => ({
-      x: (random() - 0.5) * 150,
-      z: (random() - 0.5) * 150,
-      scale: 0.3 + random() * 1.2,
-      rotation: random() * Math.PI,
-      key: i,
-    }));
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    let placed = 0;
+
+    for (let attempt = 0; attempt < ROCK_COUNT * 20 && placed < ROCK_COUNT; attempt++) {
+      const x = (random() - 0.5) * 150;
+      const z = (random() - 0.5) * 150;
+
+      // Keep rocks out of the buildings and away from the start position.
+      if (HABITAT_COLLIDERS.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 3)) continue;
+      if (Math.hypot(x, z - 12) < 5) continue;
+
+      // Many small pebbles, a few big boulders.
+      const scale = 0.12 + Math.pow(random(), 3) * 1.3;
+
+      dummy.position.set(x, getLunarGroundHeight(x, z) + scale * 0.15, z);
+      dummy.rotation.set(random() * Math.PI, random() * Math.PI * 0.7, 0);
+      dummy.scale.set(scale * 1.3, scale * 0.7, scale);
+      dummy.updateMatrix();
+      instances.setMatrixAt(placed, dummy.matrix);
+
+      color.set("#73747a").multiplyScalar(0.75 + random() * 0.5);
+      instances.setColorAt(placed, color);
+      placed++;
+    }
+
+    instances.count = placed;
+    instances.instanceMatrix.needsUpdate = true;
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
   }, []);
 
   return (
-    <group>
-      {rocks.map((rock) => (
-        <mesh
-          key={rock.key}
-          position={[rock.x, rock.scale * 0.35, rock.z]}
-          rotation={[rock.rotation, rock.rotation * 0.7, 0]}
-          scale={[rock.scale * 1.3, rock.scale * 0.7, rock.scale]}
-          castShadow
-        >
-          <dodecahedronGeometry args={[1, 0]} />
-          <meshStandardMaterial color="#73747a" roughness={1} flatShading />
-        </mesh>
-      ))}
-    </group>
+    <instancedMesh
+      ref={mesh}
+      args={[undefined, undefined, ROCK_COUNT]}
+      castShadow
+      receiveShadow
+      frustumCulled={false}
+    >
+      <dodecahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial roughness={1} flatShading />
+    </instancedMesh>
   );
 }
 
@@ -486,6 +512,69 @@ export function Habitat({
 }
 
 // PERFORMANCE: fewer segments means fewer triangles. 320 was the original.
+// 13.1: dust grain. Soft patches plus fine grain, drawn once in code. Change DUST_REPEAT for bigger or smaller grain.
+const DUST_REPEAT = 40;
+
+function makeDustTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  let seed = 4242;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Value noise that repeats at the edges, so tiles join without seams.
+  const layer = (cells: number) => {
+    const grid = Array.from({ length: cells * cells }, () => random());
+    const smooth = (t: number) => t * t * (3 - 2 * t);
+    return (px: number, py: number) => {
+      const gx = (px / size) * cells;
+      const gy = (py / size) * cells;
+      const x0 = Math.floor(gx);
+      const y0 = Math.floor(gy);
+      const tx = smooth(gx - x0);
+      const ty = smooth(gy - y0);
+      const at = (x: number, y: number) => grid[(y % cells) * cells + (x % cells)] ?? 0;
+      const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+      const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+      return top * (1 - ty) + bottom * ty;
+    };
+  };
+
+  const soft = layer(8);
+  const medium = layer(32);
+  const grain = layer(128);
+  const image = ctx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v = soft(x, y) * 0.45 + medium(x, y) * 0.3 + grain(x, y) * 0.25;
+      const shade = Math.round(255 * (0.74 + v * 0.26));
+      const i = (y * size + x) * 4;
+      image.data[i] = shade;
+      image.data[i + 1] = shade;
+      image.data[i + 2] = shade;
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(DUST_REPEAT, DUST_REPEAT);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 const TERRAIN_SEGMENTS = 240;
 
 export function LunarTerrain() {
@@ -576,10 +665,13 @@ export function LunarTerrain() {
     return geo;
   }, []);
 
+  const dust = useMemo(() => makeDustTexture(), []);
+
   return (
     <mesh geometry={geometry} receiveShadow>
       <meshStandardMaterial
         vertexColors
+        map={dust}
         roughness={1}
         metalness={0}
       />
