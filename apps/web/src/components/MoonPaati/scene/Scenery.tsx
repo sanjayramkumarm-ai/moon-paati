@@ -2,56 +2,166 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { CRATER_DATA, HABITAT_COLLIDERS, getLunarGroundHeight } from "./world";
 
+// 13.5: stars sit on a big dome that follows the camera, so they never shift when you walk.
 export function Stars() {
-  const positions = useMemo(() => {
-    const values: number[] = [];
-    let seed = 42;
+  const dome = useRef<THREE.Group>(null);
 
+  const geometry = useMemo(() => {
+    const count = 2600;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const radius = 190;
+    let seed = 42;
     const random = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
+    const tint = new THREE.Color();
 
-    for (let i = 0; i < 1200; i++) {
-      values.push(
-        (random() - 0.5) * 250,
-        random() * 100 + 10,
-        (random() - 0.5) * 250
-      );
+    for (let i = 0; i < count; i++) {
+      const angle = random() * Math.PI * 2;
+      const up = random() * 0.97 - 0.04;
+      const flat = Math.sqrt(1 - up * up);
+      positions[i * 3] = Math.cos(angle) * flat * radius;
+      positions[i * 3 + 1] = up * radius;
+      positions[i * 3 + 2] = Math.sin(angle) * flat * radius;
+
+      const kind = random();
+      tint.set(kind < 0.2 ? "#ffd7ab" : kind < 0.45 ? "#b5ceff" : "#ffffff");
+      tint.multiplyScalar(0.45 + random() * 0.55);
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
     }
 
-    return new Float32Array(values);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return geo;
   }, []);
 
+  useFrame((state) => {
+    dome.current?.position.copy(state.camera.position);
+  });
+
   return (
-    <points>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[positions, 3]}
-        />
-      </bufferGeometry>
-      <pointsMaterial color="#e7e8ed" size={0.22} sizeAttenuation />
-    </points>
+    <group ref={dome}>
+      <points geometry={geometry} frustumCulled={false}>
+        <pointsMaterial size={1.9} sizeAttenuation={false} vertexColors fog={false} depthWrite={false} />
+      </points>
+    </group>
   );
 }
 
+// 13.5: Earth picture with oceans, continents, ice caps and clouds, drawn once in code.
+type RGB = [number, number, number];
+const mixRGB = (p: RGB, q: RGB, t: number): RGB => [
+  p[0] + (q[0] - p[0]) * t,
+  p[1] + (q[1] - p[1]) * t,
+  p[2] + (q[2] - p[2]) * t,
+];
+
+function makeEarthTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const layer = (cx: number, cy: number) => {
+    const grid = Array.from({ length: cx * cy }, () => random());
+    const smooth = (t: number) => t * t * (3 - 2 * t);
+    return (px: number, py: number) => {
+      const gx = (px / w) * cx;
+      const gy = (py / h) * cy;
+      const x0 = Math.floor(gx);
+      const y0 = Math.floor(gy);
+      const tx = smooth(gx - x0);
+      const ty = smooth(gy - y0);
+      const at = (x: number, y: number) => grid[(y % cy) * cx + (x % cx)] ?? 0;
+      const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+      const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+      return top * (1 - ty) + bottom * ty;
+    };
+  };
+
+  const shapeA = layer(4, 2);
+  const shapeB = layer(8, 4);
+  const shapeC = layer(16, 8);
+  const tone = layer(10, 5);
+  const cloudA = layer(6, 3);
+  const cloudB = layer(14, 7);
+  const image = ctx.createImageData(w, h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const land = shapeA(x, y) * 0.5 + shapeB(x, y) * 0.32 + shapeC(x, y) * 0.18;
+      const lat = Math.abs(y / h - 0.5) * 2;
+      let rgb: RGB;
+
+      if (land > 0.53) {
+        rgb = mixRGB([62, 125, 62], [150, 128, 80], Math.min(1, tone(x, y) * 1.3));
+        if (land > 0.66) rgb = mixRGB(rgb, [120, 105, 85], 0.5);
+      } else {
+        rgb = mixRGB([12, 52, 110], [26, 96, 160], Math.min(1, Math.max(0, (land - 0.35) * 4)));
+      }
+
+      if (lat > 0.86) rgb = mixRGB(rgb, [240, 245, 250], Math.min(1, (lat - 0.86) * 14));
+
+      const cloud = cloudA(x, y) * 0.6 + cloudB(x, y) * 0.4;
+      if (cloud > 0.58) rgb = mixRGB(rgb, [255, 255, 255], Math.min(0.9, (cloud - 0.58) * 3));
+
+      const i = (y * w + x) * 4;
+      image.data[i] = Math.round(rgb[0]);
+      image.data[i + 1] = Math.round(rgb[1]);
+      image.data[i + 2] = Math.round(rgb[2]);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export function Earth() {
+  const spin = useRef<THREE.Group>(null);
+  const texture = useMemo(() => makeEarthTexture(), []);
+
+  useFrame((_, delta) => {
+    if (spin.current) spin.current.rotation.y += delta * 0.02;
+  });
+
   return (
     <group position={[0, 43, -112]}>
-      {/* Deep blue Earth */}
-      <mesh>
-        <sphereGeometry args={[13, 64, 64]} />
-        <meshStandardMaterial
-          color="#1769a6"
-          roughness={0.88}
-          metalness={0}
-          emissive="#092b50"
-          emissiveIntensity={0.28}
-        />
-      </mesh>
+      <group ref={spin}>
+        <mesh>
+          <sphereGeometry args={[13, 64, 64]} />
+          <meshStandardMaterial
+            map={texture}
+            emissiveMap={texture}
+            emissive="#ffffff"
+            emissiveIntensity={0.35}
+            roughness={0.9}
+            metalness={0}
+            fog={false}
+          />
+        </mesh>
+      </group>
 
       {/* Atmospheric blue halo */}
       <mesh scale={1.055}>
@@ -59,21 +169,10 @@ export function Earth() {
         <meshBasicMaterial
           color="#79caff"
           transparent
-          opacity={0.13}
+          opacity={0.16}
           side={THREE.BackSide}
           depthWrite={false}
-        />
-      </mesh>
-
-      {/* Soft cloud layer */}
-      <mesh scale={1.012}>
-        <sphereGeometry args={[13, 48, 48]} />
-        <meshStandardMaterial
-          color="#dceeff"
-          transparent
-          opacity={0.12}
-          roughness={1}
-          depthWrite={false}
+          fog={false}
         />
       </mesh>
     </group>
@@ -1024,6 +1123,57 @@ export function LunarNavigationBeacon({
   );
 }
 
+// 13.5: big boulders on the outer ring of the world. One batch, no shadows.
+const FAR_ROCK_COUNT = 70;
+
+function FarRocks() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const instances = mesh.current;
+    if (!instances) return;
+
+    let seed = 99;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    let placed = 0;
+
+    for (let attempt = 0; attempt < FAR_ROCK_COUNT * 10 && placed < FAR_ROCK_COUNT; attempt++) {
+      const angle = random() * Math.PI * 2;
+      const distance = 78 + random() * 24;
+      const x = Math.cos(angle) * distance;
+      const z = Math.sin(angle) * distance;
+      if (Math.abs(x) > 104 || Math.abs(z) > 104) continue;
+
+      const scale = 0.9 + Math.pow(random(), 2) * 2.6;
+      dummy.position.set(x, getLunarGroundHeight(x, z) + scale * 0.2, z);
+      dummy.rotation.set(random() * Math.PI, random() * Math.PI * 0.7, 0);
+      dummy.scale.set(scale * 1.3, scale * 0.8, scale);
+      dummy.updateMatrix();
+      instances.setMatrixAt(placed, dummy.matrix);
+
+      color.set("#6b6c72").multiplyScalar(0.7 + random() * 0.5);
+      instances.setColorAt(placed, color);
+      placed++;
+    }
+
+    instances.count = placed;
+    instances.instanceMatrix.needsUpdate = true;
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
+  }, []);
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, FAR_ROCK_COUNT]} frustumCulled={false}>
+      <dodecahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial roughness={1} flatShading />
+    </instancedMesh>
+  );
+}
+
 export function LunarMountains() {
   const geometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(240, 38, 160, 24);
@@ -1097,6 +1247,29 @@ export function LunarMountains() {
           flatShading
         />
       </mesh>
+
+      {/* East and south ranges, so every direction has a horizon */}
+      <mesh
+        geometry={geometry}
+        position={[105, -1.5, -3]}
+        rotation={[0, -Math.PI / 2, 0]}
+        scale={[0.8, 0.8, 0.75]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#6a676c" roughness={1} flatShading />
+      </mesh>
+
+      <mesh
+        geometry={geometry}
+        position={[0, -1.4, 94]}
+        rotation={[0, Math.PI, 0]}
+        scale={[0.9, 0.75, 0.8]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#625f66" roughness={1} flatShading />
+      </mesh>
+
+      <FarRocks />
 
       {/* Side mountain range */}
       <mesh
