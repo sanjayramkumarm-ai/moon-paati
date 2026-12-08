@@ -57,9 +57,30 @@ function ModelFigure({ url, height }: { url: string; height: number }) {
   return <primitive object={model} />;
 }
 
+// 15.5: PaatiStirArm
 function PaatiStandIn() {
+  const sway = useRef<THREE.Group>(null);
+  const arm = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+
+    // 15.5: slow breathing sway.
+    if (sway.current) {
+      sway.current.rotation.z = Math.sin(t * 0.8) * 0.012;
+      sway.current.position.y = Math.sin(t * 1.5) * 0.01;
+    }
+
+    // 15.5: the stirring arm moves in a small circle over the pot.
+    if (arm.current) {
+      arm.current.rotation.x = -0.9 + Math.sin(t * 3.4) * 0.1;
+      arm.current.rotation.z = Math.cos(t * 3.4) * 0.12;
+    }
+  });
+
   return (
     <group>
+      <group ref={sway}>
       {/* Skirt */}
       <mesh position={[0, 0.65, 0]}>
         <cylinderGeometry args={[0.36, 0.56, 1.3, 20]} />
@@ -71,14 +92,14 @@ function PaatiStandIn() {
         <meshStandardMaterial color="#6f9a4a" roughness={0.85} />
       </mesh>
       {/* Arms */}
-      {[-0.46, 0.46].map((x) => (
+      {[0.46].map((x) => (
         <mesh key={x} position={[x, 1.6, 0]} rotation={[0, 0, x < 0 ? 0.12 : -0.12]}>
           <cylinderGeometry args={[0.08, 0.07, 0.9, 10]} />
           <meshStandardMaterial color="#6f9a4a" roughness={0.85} />
         </mesh>
       ))}
       {/* Hands */}
-      {[-0.52, 0.52].map((x) => (
+      {[0.52].map((x) => (
         <mesh key={x} position={[x, 1.1, 0.02]}>
           <sphereGeometry args={[0.085, 10, 10]} />
           <meshStandardMaterial color="#d9a77a" roughness={0.8} />
@@ -120,7 +141,7 @@ function PaatiStandIn() {
         <meshStandardMaterial color="#3f7a3a" roughness={0.85} />
       </mesh>
       {/* Gold bangles */}
-      {[-0.52, 0.52].map((x) => (
+      {[0.52].map((x) => (
         <mesh key={x} position={[x, 1.16, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.09, 0.015, 8, 20]} />
           <meshStandardMaterial color="#d9a441" metalness={0.6} roughness={0.35} />
@@ -145,11 +166,69 @@ function PaatiStandIn() {
         <sphereGeometry args={[0.015, 8, 8]} />
         <meshBasicMaterial color="#c0392b" />
       </mesh>
+      {/* 15.5: stirring arm, hanging from a shoulder pivot */}
+      <group ref={arm} position={[-0.42, 2.1, 0]} rotation={[-0.9, 0, 0]}>
+        <mesh position={[0, -0.5, 0]}>
+          <cylinderGeometry args={[0.08, 0.07, 0.9, 10]} />
+          <meshStandardMaterial color="#6f9a4a" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, -1.0, 0]}>
+          <sphereGeometry args={[0.085, 10, 10]} />
+          <meshStandardMaterial color="#d9a77a" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, -0.93, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.09, 0.015, 8, 20]} />
+          <meshStandardMaterial color="#d9a441" metalness={0.6} roughness={0.35} />
+        </mesh>
+        {/* Wooden spoon, turned back so it stays upright */}
+        <group position={[0, -1.0, 0]} rotation={[0.9, 0, 0]}>
+          <mesh position={[0, -0.2, 0]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.5, 8]} />
+            <meshStandardMaterial color="#8a5a2b" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, -0.47, 0]} scale={[1, 0.6, 0.5]}>
+            <sphereGeometry args={[0.07, 10, 8]} />
+            <meshStandardMaterial color="#8a5a2b" roughness={0.8} />
+          </mesh>
+        </group>
+      </group>
+
       {/* Walking stick in her right hand */}
       <mesh position={[0.56, 1.05, 0.05]}>
         <cylinderGeometry args={[0.03, 0.03, 2.1, 8]} />
         <meshStandardMaterial color="#7a5230" roughness={0.8} />
       </mesh>
+      </group>
+
+      {/* 15.5: small stove with the cooking pot */}
+      <group position={[-0.42, 0, 0.78]}>
+        <mesh position={[0, 0.3, 0]}>
+          <cylinderGeometry args={[0.3, 0.34, 1.2, 20]} />
+          <meshStandardMaterial color="#4b525c" metalness={0.6} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.91, 0]}>
+          <cylinderGeometry args={[0.31, 0.31, 0.04, 20]} />
+          <meshStandardMaterial color="#2a2f36" metalness={0.5} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 1.07, 0]}>
+          <cylinderGeometry args={[0.27, 0.22, 0.32, 20, 1, true]} />
+          <meshStandardMaterial color="#b8c0c8" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 1.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.25, 20]} />
+          <meshStandardMaterial color="#c8641e" emissive="#6b2a08" emissiveIntensity={0.5} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 1.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.27, 0.02, 8, 24]} />
+          <meshStandardMaterial color="#d3d9df" metalness={0.7} roughness={0.3} />
+        </mesh>
+        {[-0.3, 0.3].map((x) => (
+          <mesh key={x} position={[x, 1.15, 0]}>
+            <boxGeometry args={[0.1, 0.04, 0.06]} />
+            <meshStandardMaterial color="#2a2f36" metalness={0.5} roughness={0.5} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 }
