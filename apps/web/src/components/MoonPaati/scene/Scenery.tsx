@@ -80,6 +80,149 @@ export function Earth() {
   );
 }
 
+// 13.3/13.4: professional detail layer for the habitats.
+type DetailProps = {
+  accent: string;
+  ringRadius: number;
+  ringY: number;
+  solarZ: number;
+  dish: [number, number, number];
+  wallRadius?: number;
+  wallY?: number;
+  wallHeight?: number;
+};
+
+function ModuleDetails({ accent, ringRadius, ringY, solarZ, dish, wallRadius, wallY, wallHeight }: DetailProps) {
+  const seams = useMemo(() => {
+    const list: { x: number; z: number; a: number }[] = [];
+    if (wallRadius === undefined) return list;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const fromFront = Math.min(a, Math.PI * 2 - a);
+      if (fromFront < 1.0) continue; // keep windows and doors clear
+      list.push({ x: Math.sin(a) * wallRadius, z: Math.cos(a) * wallRadius, a });
+    }
+    return list;
+  }, [wallRadius]);
+
+  return (
+    <group>
+      {/* Glowing ring around the foundation */}
+      <mesh position={[0, ringY, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[ringRadius, 0.05, 8, 64]} />
+        <meshBasicMaterial color={accent} />
+      </mesh>
+
+      {/* Wall panel seams */}
+      {seams.map((s) => (
+        <mesh key={s.a} position={[s.x, wallY ?? 2, s.z]} rotation={[0, s.a, 0]}>
+          <boxGeometry args={[0.07, wallHeight ?? 2, 0.14]} />
+          <meshStandardMaterial color="#2c333c" metalness={0.7} roughness={0.5} />
+        </mesh>
+      ))}
+
+      {/* Solar panels behind the building */}
+      <group position={[0, 0, solarZ]}>
+        {[-2.4, 2.4].map((x) => (
+          <group key={x} position={[x, 0, 0]}>
+            <mesh position={[0, 0.2, 0]} castShadow>
+              <cylinderGeometry args={[0.07, 0.09, 2.4, 8]} />
+              <meshStandardMaterial color="#7d8791" metalness={0.7} roughness={0.4} />
+            </mesh>
+            <group position={[0, 1.5, 0]} rotation={[-0.55, 0, 0]}>
+              <mesh castShadow>
+                <boxGeometry args={[3, 0.07, 1.7]} />
+                <meshStandardMaterial color="#1a2c52" metalness={0.8} roughness={0.25} emissive="#0d1a38" emissiveIntensity={0.4} />
+              </mesh>
+              {[-1, 0, 1].map((gx) => (
+                <mesh key={gx} position={[gx, 0.01, 0]}>
+                  <boxGeometry args={[0.03, 0.085, 1.7]} />
+                  <meshStandardMaterial color="#8fa3c7" metalness={0.6} roughness={0.4} />
+                </mesh>
+              ))}
+              <mesh position={[0, 0.01, 0]}>
+                <boxGeometry args={[3, 0.085, 0.03]} />
+                <meshStandardMaterial color="#8fa3c7" metalness={0.6} roughness={0.4} />
+              </mesh>
+            </group>
+          </group>
+        ))}
+      </group>
+
+      {/* Satellite dish */}
+      <group position={dish} rotation={[0, 0.6, 0]}>
+        <mesh position={[0, 0.5, 0]} castShadow>
+          <cylinderGeometry args={[0.07, 0.09, 1.6, 8]} />
+          <meshStandardMaterial color="#aeb8c4" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 1.4, 0]} rotation={[Math.PI - 0.5, 0, 0]} castShadow>
+          <sphereGeometry args={[0.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3]} />
+          <meshStandardMaterial color="#d9dee3" metalness={0.6} roughness={0.35} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 1.75, 0.2]}>
+          <sphereGeometry args={[0.08, 8, 8]} />
+          <meshBasicMaterial color={accent} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// Tomatoes sit outside the leaves so they can be seen through the glass.
+const TOMATO_BED_X = [-2.1, 0, 2.1];
+const TOMATO_PLANT_Z = [-1.1, 0, 1.1];
+const TOMATOES_PER_PLANT = 6;
+
+function GreenhouseTomatoes() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const instances = mesh.current;
+    if (!instances) return;
+
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const shades = ["#d6341f", "#e8541e", "#d6341f", "#e8851e", "#d6341f", "#8fbf4a"];
+    let n = 0;
+
+    TOMATO_BED_X.forEach((bx, i) => {
+      TOMATO_PLANT_Z.forEach((pz, j) => {
+        for (let k = 0; k < TOMATOES_PER_PLANT; k++) {
+          const angle = (k / TOMATOES_PER_PLANT) * Math.PI * 2 + i * 0.7 + j * 1.1;
+          const reach = 0.5 + (k % 2) * 0.06;
+          dummy.position.set(
+            bx + Math.cos(angle) * reach,
+            1.95 + (k % 3) * 0.1,
+            0.5 + pz + Math.sin(angle) * reach
+          );
+          const size = 0.15 + ((i + j + k) % 3) * 0.015;
+          dummy.scale.set(size, size, size);
+          dummy.updateMatrix();
+          instances.setMatrixAt(n, dummy.matrix);
+          color.set(shades[k % shades.length] ?? "#d6341f");
+          instances.setColorAt(n, color);
+          n++;
+        }
+      });
+    });
+
+    instances.count = n;
+    instances.instanceMatrix.needsUpdate = true;
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
+  }, []);
+
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[undefined, undefined, TOMATO_BED_X.length * TOMATO_PLANT_Z.length * TOMATOES_PER_PLANT]}
+      frustumCulled={false}
+    >
+      <sphereGeometry args={[1, 12, 10]} />
+      <meshStandardMaterial roughness={0.35} emissive="#5a1208" emissiveIntensity={0.6} />
+    </instancedMesh>
+  );
+}
+
 export function Crater({
   x,
   z,
@@ -194,6 +337,7 @@ export function Rocks() {
 export function PaatiKitchenHabitat() {
   return (
     <group>
+      <ModuleDetails accent="#ffc66e" ringRadius={5.3} ringY={0.78} solarZ={-7.6} dish={[-1.8, 7.9, -1.5]} wallRadius={4.27} wallY={2.65} wallHeight={4.0} />
       {/* Reinforced circular foundation */}
       <mesh position={[0, 0.38, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[5.2, 5.5, 0.75, 32]} />
@@ -307,6 +451,8 @@ export function PaatiKitchenHabitat() {
 export function LunarGreenhouse() {
   return (
     <group>
+      <ModuleDetails accent="#6ee1ad" ringRadius={4.95} ringY={0.72} solarZ={-7.4} dish={[-4.6, 0.7, -1]} wallRadius={4.12} wallY={1.15} wallHeight={1.1} />
+      <GreenhouseTomatoes />
       {/* Circular greenhouse foundation */}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[4.8, 5.1, 0.7, 32]} />
@@ -326,8 +472,6 @@ export function LunarGreenhouse() {
           color="#83d9c9"
           metalness={0.12}
           roughness={0.08}
-          transmission={0.72}
-          thickness={0.35}
           transparent
           opacity={0.38}
           side={THREE.DoubleSide}
@@ -410,6 +554,7 @@ export function LunarGreenhouse() {
 export function ResearchStation() {
   return (
     <group>
+      <ModuleDetails accent="#69c8ff" ringRadius={5.3} ringY={0.72} solarZ={-7.6} dish={[6.4, 0, -1]} />
       {/* Reinforced landing foundation */}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[5.0, 5.3, 0.7, 32]} />
