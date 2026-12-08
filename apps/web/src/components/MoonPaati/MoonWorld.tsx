@@ -53,11 +53,33 @@ const LANDMARKS = [
   { name: "Research Guide Robot", position: new THREE.Vector3(3, 0, 4), description: "Robot: Beep! I am your guide. Ask me whenever you forget what to do next." },
 ];
 
+// 15.1: small bone movements while the astronaut stands still. Values are radians.
+type IdleBone = {
+  bone: THREE.Object3D;
+  base: THREE.Quaternion;
+  motion: (t: number) => [number, number, number];
+};
+
+const IDLE_MOTION: Record<string, (t: number) => [number, number, number]> = {
+  Spine01: (t) => [Math.sin(t * 1.6) * 0.015, 0, 0],
+  Spine02: (t) => [Math.sin(t * 1.6) * 0.02, 0, Math.sin(t * 0.7) * 0.015],
+  neck: (t) => [Math.sin(t * 0.9) * 0.02, Math.sin(t * 0.5) * 0.05, 0],
+  Head: (t) => [Math.sin(t * 1.1 + 1) * 0.03, Math.sin(t * 0.6) * 0.08, 0],
+  LeftArm: (t) => [0, 0, Math.sin(t * 1.6) * 0.02],
+  RightArm: (t) => [0, 0, -Math.sin(t * 1.6) * 0.02],
+};
+
+const idleEuler = new THREE.Euler();
+const idleQuat = new THREE.Quaternion();
+
 function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const player = useRef<THREE.Group>(null);
   const modelRoot = useRef<THREE.Group>(null);
   const activeAction = useRef<THREE.AnimationAction | null>(null);
   const verticalVelocity = useRef(0);
+  const idleBones = useRef<IdleBone[]>([]);
+  const idleBlend = useRef(0);
+  const stillTime = useRef(0);
 
 
   const { scene, animations } = useGLTF("/models/astronaut.glb");
@@ -111,6 +133,16 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     } else {
       console.error("Invalid astronaut dimensions:", size);
     }
+  }, [astronautModel]);
+
+  // 15.1: remember each idle bone's starting pose.
+  useLayoutEffect(() => {
+    const list: IdleBone[] = [];
+    for (const [name, motion] of Object.entries(IDLE_MOTION)) {
+      const bone = astronautModel.getObjectByName(name);
+      if (bone) list.push({ bone, base: bone.quaternion.clone(), motion });
+    }
+    idleBones.current = list;
   }, [astronautModel]);
 
   useFrame((state, delta) => {
@@ -203,6 +235,33 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
       }
 
       activeAction.current = nextAction;
+    }
+
+    // 15.1: idle breathing and head movement, only while standing still on the ground.
+    if (moving) stillTime.current = 0;
+    else stillTime.current += delta;
+
+    const onGround = player.current.position.y <= groundY + 0.05;
+    const idling = !moving && onGround && stillTime.current > 0.25;
+
+    if (idling) {
+      const t = state.clock.elapsedTime;
+      idleBlend.current += (1 - idleBlend.current) * (1 - Math.exp(-5 * delta));
+
+      for (const item of idleBones.current) {
+        const [ax, ay, az] = item.motion(t);
+        const w = idleBlend.current;
+        idleEuler.set(ax * w, ay * w, az * w);
+        idleQuat.setFromEuler(idleEuler);
+        item.bone.quaternion.copy(item.base).multiply(idleQuat);
+      }
+
+      if (modelRoot.current) {
+        modelRoot.current.position.y = Math.sin(t * 1.6) * 0.012 * idleBlend.current;
+      }
+    } else {
+      idleBlend.current = 0;
+      if (modelRoot.current) modelRoot.current.position.y = 0;
     }
 
     // Keep the shared player position updated for interactions.
