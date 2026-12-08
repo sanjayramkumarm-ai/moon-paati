@@ -13,13 +13,10 @@ export const CRATER_DATA: [number, number, number][] = [
   [-45, -34, 5],
   [10, 42, 9],
   [48, 25, 4],
-  [-17, -5, 5],
-  [20, 12, 7],
-  [-35, 23, 8],
-  [37, -30, 6],
-  [-45, -34, 5],
-  [10, 42, 9],
-  [48, 25, 4],
+  // 13.2: new craters. The first one is the big landmark crater.
+  [-52, -8, 12],
+  [30, -50, 6],
+  [-8, -48, 5],
 ];
 
 // Circular blockers matching the three habitat footprints.

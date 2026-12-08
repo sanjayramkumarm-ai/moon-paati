@@ -105,6 +105,8 @@ export function Crater({
 
 // 13.1: rocks sit on the real ground height and are drawn as one batch (cheap).
 const ROCK_COUNT = 220;
+const RIM_ROCKS = 8;
+const ROCK_CAPACITY = ROCK_COUNT + CRATER_DATA.length * RIM_ROCKS;
 
 export function Rocks() {
   const mesh = useRef<THREE.InstancedMesh>(null);
@@ -145,6 +147,29 @@ export function Rocks() {
       placed++;
     }
 
+    // 13.2: boulders around each crater rim.
+    for (const [cx, cz, craterRadius] of CRATER_DATA) {
+      for (let k = 0; k < RIM_ROCKS; k++) {
+        const angle = random() * Math.PI * 2;
+        const distance = craterRadius * (0.88 + random() * 0.4);
+        const x = cx + Math.cos(angle) * distance;
+        const z = cz + Math.sin(angle) * distance;
+        if (Math.hypot(x, z - 12) < 5) continue;
+        if (HABITAT_COLLIDERS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r + 3)) continue;
+
+        const scale = 0.15 + Math.pow(random(), 2) * 0.6;
+        dummy.position.set(x, getLunarGroundHeight(x, z) + scale * 0.15, z);
+        dummy.rotation.set(random() * Math.PI, random() * Math.PI * 0.7, 0);
+        dummy.scale.set(scale * 1.3, scale * 0.7, scale);
+        dummy.updateMatrix();
+        instances.setMatrixAt(placed, dummy.matrix);
+
+        color.set("#73747a").multiplyScalar(0.75 + random() * 0.5);
+        instances.setColorAt(placed, color);
+        placed++;
+      }
+    }
+
     instances.count = placed;
     instances.instanceMatrix.needsUpdate = true;
     if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
@@ -153,7 +178,7 @@ export function Rocks() {
   return (
     <instancedMesh
       ref={mesh}
-      args={[undefined, undefined, ROCK_COUNT]}
+      args={[undefined, undefined, ROCK_CAPACITY]}
       castShadow
       receiveShadow
       frustumCulled={false}
@@ -611,6 +636,7 @@ export function LunarTerrain() {
 
       // Sculpt real impact craters into the lunar terrain.
       let craterHeight = 0;
+      let craterShade = 0;
 
       for (const [cx, cz, radius] of CRATER_DATA) {
         const dx = x - cx;
@@ -634,6 +660,11 @@ export function LunarTerrain() {
             * radius * 0.055;
 
           craterHeight += bowl + rim + ejecta;
+
+          // 13.2: dark crater floor, bright rim.
+          craterShade +=
+            -Math.max(0, 1 - radial * radial) * 0.22 +
+            Math.exp(-Math.pow((radial - 0.94) / 0.14, 2)) * 0.12;
         }
       }
 
@@ -651,6 +682,7 @@ export function LunarTerrain() {
         ? lowColor.clone().lerp(midColor, variation * 2)
         : midColor.clone().lerp(highColor, (variation - 0.5) * 2);
 
+      color.multiplyScalar(1 + THREE.MathUtils.clamp(craterShade, -0.4, 0.25));
       colors.push(color.r, color.g, color.b);
     }
 
