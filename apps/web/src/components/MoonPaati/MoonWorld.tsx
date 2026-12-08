@@ -12,6 +12,7 @@ import SceneLighting from "./scene/Lighting";
 import SunInSky from "./scene/Sun";
 import CameraRig from "./scene/CameraRig";
 import SettlementLandmarks from "./scene/Landmarks";
+import { interaction, interactionAge, markInteraction } from "./scene/world";
 import Characters from "./scene/Characters";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
@@ -83,7 +84,7 @@ const RUN_LEAN = 0.14;
 // 15.4: jump pose. If a limb moves the wrong way, change its flip from 1 to -1.
 const JUMP_FLIP_LEGS = 1;
 const JUMP_FLIP_ARMS = 1;
-const JUMP_BONES = ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg", "LeftArm", "RightArm"];
+const JUMP_BONES = ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg", "LeftArm", "RightArm", "RightForeArm"];
 
 // Each jump bone gets its own bend axes, worked out from the model so nothing is guessed.
 type JumpBone = {
@@ -111,6 +112,7 @@ function jumpPose(name: string, tuck: number, armsUp: number, crouch: number): {
 
 const jumpQuat = new THREE.Quaternion();
 const jumpTarget = new THREE.Quaternion();
+const waveQuat = new THREE.Quaternion();
 
 const idleEuler = new THREE.Euler();
 const idleQuat = new THREE.Quaternion();
@@ -128,6 +130,8 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const crouch = useRef(0);
   const wasAirborne = useRef(false);
   const lastAirVy = useRef(0);
+  const waveCancel = useRef(-1);
+  const waveActive = useRef(false);
   const lean = useRef(0);
   const moveSpeed = useRef(5.5);
 
@@ -408,6 +412,42 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
     if (modelRoot.current && dip > 0) modelRoot.current.position.y -= 0.14 * dip;
 
+    // 15.6: wave at people, reach for things. Walking away cancels it.
+    {
+      const since = interactionAge();
+      const isWave = /kitchen|robot|research/.test(interaction.name);
+      const span = isWave ? 2 : 1;
+      if (moving && since < span) waveCancel.current = interaction.time;
+
+      const p = since / span;
+      const env =
+        p < 1 && waveCancel.current !== interaction.time && !airborne
+          ? Math.min(1, p * 6, (1 - p) * 6)
+          : 0;
+      const arm = jumpBones.current.find((item) => item.name === "RightArm");
+      const forearm = jumpBones.current.find((item) => item.name === "RightForeArm");
+
+      if (env > 0 && arm) {
+        if (isWave) {
+          waveQuat.setFromAxisAngle(arm.forward, -JUMP_FLIP_ARMS * 2.0 * env);
+        } else {
+          waveQuat.setFromAxisAngle(arm.side, -JUMP_FLIP_LEGS * 1.1 * env);
+        }
+        arm.bone.quaternion.copy(arm.base).multiply(waveQuat);
+
+        if (forearm && isWave) {
+          waveQuat.setFromAxisAngle(forearm.forward, Math.sin(state.clock.elapsedTime * 11) * 0.45 * env);
+          forearm.bone.quaternion.copy(forearm.base).multiply(waveQuat);
+        }
+        waveActive.current = true;
+      } else if (waveActive.current) {
+        // Put the arm back to its normal pose when the wave ends.
+        waveActive.current = false;
+        if (arm) arm.bone.quaternion.copy(arm.base);
+        if (forearm) forearm.bone.quaternion.copy(forearm.base);
+      }
+    }
+
     // Keep the shared player position updated for interactions.
     playerPosition.current.copy(player.current.position);
 
@@ -636,6 +676,7 @@ export default function MoonWorld() {
     missionId !== "vegetable-hunt" && findNearbyPickup(playerPosition.current, collectedRef.current) !== null;
 
   const runInteraction = (placeName: string, description: string) => {
+    markInteraction(placeName);
     if (missionId !== "vegetable-hunt") {
       const isKitchenSetup = missionId === "kitchen-setup";
       const kitchen = LANDMARKS.find((place) => place.name.toLowerCase().includes("kitchen"));

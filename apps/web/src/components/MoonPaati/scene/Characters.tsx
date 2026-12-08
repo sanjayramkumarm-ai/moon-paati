@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { getLunarGroundHeight } from "./world";
+import { getLunarGroundHeight, interaction, interactionAge } from "./world";
 
 // 14.2/14.3: Paati and the robot companion.
 // model: null shows the built-in stand-in. Set it to a path like "/models/paati.glb" to use a real model.
@@ -73,8 +73,12 @@ function PaatiStandIn() {
 
     // 15.5: the stirring arm moves in a small circle over the pot.
     if (arm.current) {
-      arm.current.rotation.x = -0.9 + Math.sin(t * 3.4) * 0.1;
-      arm.current.rotation.z = Math.cos(t * 3.4) * 0.12;
+      // 15.6: when you press E at the kitchen she raises the arm and waves.
+      const age = interactionAge();
+      const waving = interaction.name.includes("kitchen") && age < 2.2;
+      const env = waving ? Math.min(1, age * 5, (2.2 - age) * 5) : 0;
+      arm.current.rotation.x = (-0.9 + Math.sin(t * 3.4) * 0.1) * (1 - env) + -2.6 * env;
+      arm.current.rotation.z = Math.cos(t * 3.4) * 0.12 * (1 - env) + Math.sin(t * 9) * 0.4 * env;
     }
   });
 
@@ -234,8 +238,28 @@ function PaatiStandIn() {
 }
 
 function RobotStandIn() {
+  const body = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    const group = body.current;
+    if (!group) return;
+
+    // Gentle hover all the time. When talked to, it hops and spins once.
+    const hover = Math.sin(state.clock.elapsedTime * 2) * 0.03 + 0.03;
+    const age = interactionAge();
+    if (interaction.name.includes("robot") && age < 1.2) {
+      const p = age / 1.2;
+      const ease = p * p * (3 - 2 * p);
+      group.position.y = hover + Math.sin(Math.PI * p) * 0.25;
+      group.rotation.y = ease * Math.PI * 2;
+    } else {
+      group.position.y = hover;
+      group.rotation.y = 0;
+    }
+  });
+
   return (
-    <group>
+    <group ref={body}>
       {/* Body */}
       <mesh position={[0, 0.6, 0]} scale={[1, 1.1, 0.9]}>
         <sphereGeometry args={[0.36, 24, 18]} />

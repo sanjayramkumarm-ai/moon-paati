@@ -92,3 +92,15 @@ export function getLunarGroundHeight(x: number, z: number) {
 
   return broad + medium + fine + craterHeight;
 }
+
+// 15.6: the last E press, shared so the characters can react to it.
+export const interaction = { time: -100, name: "" };
+
+export function markInteraction(name: string) {
+  interaction.time = performance.now() / 1000;
+  interaction.name = name.toLowerCase();
+}
+
+export function interactionAge() {
+  return performance.now() / 1000 - interaction.time;
+}
