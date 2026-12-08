@@ -2,56 +2,166 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { CRATER_DATA, HABITAT_COLLIDERS, getLunarGroundHeight } from "./world";
 
+// 13.5: stars sit on a big dome that follows the camera, so they never shift when you walk.
 export function Stars() {
-  const positions = useMemo(() => {
-    const values: number[] = [];
-    let seed = 42;
+  const dome = useRef<THREE.Group>(null);
 
+  const geometry = useMemo(() => {
+    const count = 2600;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const radius = 190;
+    let seed = 42;
     const random = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
+    const tint = new THREE.Color();
 
-    for (let i = 0; i < 1200; i++) {
-      values.push(
-        (random() - 0.5) * 250,
-        random() * 100 + 10,
-        (random() - 0.5) * 250
-      );
+    for (let i = 0; i < count; i++) {
+      const angle = random() * Math.PI * 2;
+      const up = random() * 0.97 - 0.04;
+      const flat = Math.sqrt(1 - up * up);
+      positions[i * 3] = Math.cos(angle) * flat * radius;
+      positions[i * 3 + 1] = up * radius;
+      positions[i * 3 + 2] = Math.sin(angle) * flat * radius;
+
+      const kind = random();
+      tint.set(kind < 0.2 ? "#ffd7ab" : kind < 0.45 ? "#b5ceff" : "#ffffff");
+      tint.multiplyScalar(0.45 + random() * 0.55);
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
     }
 
-    return new Float32Array(values);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return geo;
   }, []);
 
+  useFrame((state) => {
+    dome.current?.position.copy(state.camera.position);
+  });
+
   return (
-    <points>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[positions, 3]}
-        />
-      </bufferGeometry>
-      <pointsMaterial color="#e7e8ed" size={0.22} sizeAttenuation />
-    </points>
+    <group ref={dome}>
+      <points geometry={geometry} frustumCulled={false}>
+        <pointsMaterial size={1.9} sizeAttenuation={false} vertexColors fog={false} depthWrite={false} />
+      </points>
+    </group>
   );
 }
 
+// 13.5: Earth picture with oceans, continents, ice caps and clouds, drawn once in code.
+type RGB = [number, number, number];
+const mixRGB = (p: RGB, q: RGB, t: number): RGB => [
+  p[0] + (q[0] - p[0]) * t,
+  p[1] + (q[1] - p[1]) * t,
+  p[2] + (q[2] - p[2]) * t,
+];
+
+function makeEarthTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const layer = (cx: number, cy: number) => {
+    const grid = Array.from({ length: cx * cy }, () => random());
+    const smooth = (t: number) => t * t * (3 - 2 * t);
+    return (px: number, py: number) => {
+      const gx = (px / w) * cx;
+      const gy = (py / h) * cy;
+      const x0 = Math.floor(gx);
+      const y0 = Math.floor(gy);
+      const tx = smooth(gx - x0);
+      const ty = smooth(gy - y0);
+      const at = (x: number, y: number) => grid[(y % cy) * cx + (x % cx)] ?? 0;
+      const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+      const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+      return top * (1 - ty) + bottom * ty;
+    };
+  };
+
+  const shapeA = layer(4, 2);
+  const shapeB = layer(8, 4);
+  const shapeC = layer(16, 8);
+  const tone = layer(10, 5);
+  const cloudA = layer(6, 3);
+  const cloudB = layer(14, 7);
+  const image = ctx.createImageData(w, h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const land = shapeA(x, y) * 0.5 + shapeB(x, y) * 0.32 + shapeC(x, y) * 0.18;
+      const lat = Math.abs(y / h - 0.5) * 2;
+      let rgb: RGB;
+
+      if (land > 0.53) {
+        rgb = mixRGB([62, 125, 62], [150, 128, 80], Math.min(1, tone(x, y) * 1.3));
+        if (land > 0.66) rgb = mixRGB(rgb, [120, 105, 85], 0.5);
+      } else {
+        rgb = mixRGB([12, 52, 110], [26, 96, 160], Math.min(1, Math.max(0, (land - 0.35) * 4)));
+      }
+
+      if (lat > 0.86) rgb = mixRGB(rgb, [240, 245, 250], Math.min(1, (lat - 0.86) * 14));
+
+      const cloud = cloudA(x, y) * 0.6 + cloudB(x, y) * 0.4;
+      if (cloud > 0.58) rgb = mixRGB(rgb, [255, 255, 255], Math.min(0.9, (cloud - 0.58) * 3));
+
+      const i = (y * w + x) * 4;
+      image.data[i] = Math.round(rgb[0]);
+      image.data[i + 1] = Math.round(rgb[1]);
+      image.data[i + 2] = Math.round(rgb[2]);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export function Earth() {
+  const spin = useRef<THREE.Group>(null);
+  const texture = useMemo(() => makeEarthTexture(), []);
+
+  useFrame((_, delta) => {
+    if (spin.current) spin.current.rotation.y += delta * 0.02;
+  });
+
   return (
     <group position={[0, 43, -112]}>
-      {/* Deep blue Earth */}
-      <mesh>
-        <sphereGeometry args={[13, 64, 64]} />
-        <meshStandardMaterial
-          color="#1769a6"
-          roughness={0.88}
-          metalness={0}
-          emissive="#092b50"
-          emissiveIntensity={0.28}
-        />
-      </mesh>
+      <group ref={spin}>
+        <mesh>
+          <sphereGeometry args={[13, 64, 64]} />
+          <meshStandardMaterial
+            map={texture}
+            emissiveMap={texture}
+            emissive="#ffffff"
+            emissiveIntensity={0.35}
+            roughness={0.9}
+            metalness={0}
+            fog={false}
+          />
+        </mesh>
+      </group>
 
       {/* Atmospheric blue halo */}
       <mesh scale={1.055}>
@@ -59,24 +169,156 @@ export function Earth() {
         <meshBasicMaterial
           color="#79caff"
           transparent
-          opacity={0.13}
+          opacity={0.16}
           side={THREE.BackSide}
           depthWrite={false}
-        />
-      </mesh>
-
-      {/* Soft cloud layer */}
-      <mesh scale={1.012}>
-        <sphereGeometry args={[13, 48, 48]} />
-        <meshStandardMaterial
-          color="#dceeff"
-          transparent
-          opacity={0.12}
-          roughness={1}
-          depthWrite={false}
+          fog={false}
         />
       </mesh>
     </group>
+  );
+}
+
+// 13.3/13.4: professional detail layer for the habitats.
+type DetailProps = {
+  accent: string;
+  ringRadius: number;
+  ringY: number;
+  solarZ: number;
+  dish: [number, number, number];
+  wallRadius?: number;
+  wallY?: number;
+  wallHeight?: number;
+};
+
+function ModuleDetails({ accent, ringRadius, ringY, solarZ, dish, wallRadius, wallY, wallHeight }: DetailProps) {
+  const seams = useMemo(() => {
+    const list: { x: number; z: number; a: number }[] = [];
+    if (wallRadius === undefined) return list;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const fromFront = Math.min(a, Math.PI * 2 - a);
+      if (fromFront < 1.0) continue; // keep windows and doors clear
+      list.push({ x: Math.sin(a) * wallRadius, z: Math.cos(a) * wallRadius, a });
+    }
+    return list;
+  }, [wallRadius]);
+
+  return (
+    <group>
+      {/* Glowing ring around the foundation */}
+      <mesh position={[0, ringY, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[ringRadius, 0.05, 8, 64]} />
+        <meshBasicMaterial color={accent} />
+      </mesh>
+
+      {/* Wall panel seams */}
+      {seams.map((s) => (
+        <mesh key={s.a} position={[s.x, wallY ?? 2, s.z]} rotation={[0, s.a, 0]}>
+          <boxGeometry args={[0.07, wallHeight ?? 2, 0.14]} />
+          <meshStandardMaterial color="#2c333c" metalness={0.7} roughness={0.5} />
+        </mesh>
+      ))}
+
+      {/* Solar panels behind the building */}
+      <group position={[0, 0, solarZ]}>
+        {[-2.4, 2.4].map((x) => (
+          <group key={x} position={[x, 0, 0]}>
+            <mesh position={[0, 0.2, 0]} castShadow>
+              <cylinderGeometry args={[0.07, 0.09, 2.4, 8]} />
+              <meshStandardMaterial color="#7d8791" metalness={0.7} roughness={0.4} />
+            </mesh>
+            <group position={[0, 1.5, 0]} rotation={[-0.55, 0, 0]}>
+              <mesh castShadow>
+                <boxGeometry args={[3, 0.07, 1.7]} />
+                <meshStandardMaterial color="#1a2c52" metalness={0.8} roughness={0.25} emissive="#0d1a38" emissiveIntensity={0.4} />
+              </mesh>
+              {[-1, 0, 1].map((gx) => (
+                <mesh key={gx} position={[gx, 0.01, 0]}>
+                  <boxGeometry args={[0.03, 0.085, 1.7]} />
+                  <meshStandardMaterial color="#8fa3c7" metalness={0.6} roughness={0.4} />
+                </mesh>
+              ))}
+              <mesh position={[0, 0.01, 0]}>
+                <boxGeometry args={[3, 0.085, 0.03]} />
+                <meshStandardMaterial color="#8fa3c7" metalness={0.6} roughness={0.4} />
+              </mesh>
+            </group>
+          </group>
+        ))}
+      </group>
+
+      {/* Satellite dish */}
+      <group position={dish} rotation={[0, 0.6, 0]}>
+        <mesh position={[0, 0.5, 0]} castShadow>
+          <cylinderGeometry args={[0.07, 0.09, 1.6, 8]} />
+          <meshStandardMaterial color="#aeb8c4" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 1.4, 0]} rotation={[Math.PI - 0.5, 0, 0]} castShadow>
+          <sphereGeometry args={[0.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3]} />
+          <meshStandardMaterial color="#d9dee3" metalness={0.6} roughness={0.35} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 1.75, 0.2]}>
+          <sphereGeometry args={[0.08, 8, 8]} />
+          <meshBasicMaterial color={accent} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// Tomatoes sit outside the leaves so they can be seen through the glass.
+const TOMATO_BED_X = [-2.1, 0, 2.1];
+const TOMATO_PLANT_Z = [-1.1, 0, 1.1];
+const TOMATOES_PER_PLANT = 6;
+
+function GreenhouseTomatoes() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const instances = mesh.current;
+    if (!instances) return;
+
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const shades = ["#d6341f", "#e8541e", "#d6341f", "#e8851e", "#d6341f", "#8fbf4a"];
+    let n = 0;
+
+    TOMATO_BED_X.forEach((bx, i) => {
+      TOMATO_PLANT_Z.forEach((pz, j) => {
+        for (let k = 0; k < TOMATOES_PER_PLANT; k++) {
+          const angle = (k / TOMATOES_PER_PLANT) * Math.PI * 2 + i * 0.7 + j * 1.1;
+          const reach = 0.5 + (k % 2) * 0.06;
+          dummy.position.set(
+            bx + Math.cos(angle) * reach,
+            1.95 + (k % 3) * 0.1,
+            0.5 + pz + Math.sin(angle) * reach
+          );
+          const size = 0.15 + ((i + j + k) % 3) * 0.015;
+          dummy.scale.set(size, size, size);
+          dummy.updateMatrix();
+          instances.setMatrixAt(n, dummy.matrix);
+          color.set(shades[k % shades.length] ?? "#d6341f");
+          instances.setColorAt(n, color);
+          n++;
+        }
+      });
+    });
+
+    instances.count = n;
+    instances.instanceMatrix.needsUpdate = true;
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
+  }, []);
+
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[undefined, undefined, TOMATO_BED_X.length * TOMATO_PLANT_Z.length * TOMATOES_PER_PLANT]}
+      frustumCulled={false}
+    >
+      <sphereGeometry args={[1, 12, 10]} />
+      <meshStandardMaterial roughness={0.35} emissive="#5a1208" emissiveIntensity={0.6} />
+    </instancedMesh>
   );
 }
 
@@ -194,6 +436,7 @@ export function Rocks() {
 export function PaatiKitchenHabitat() {
   return (
     <group>
+      <ModuleDetails accent="#ffc66e" ringRadius={5.3} ringY={0.78} solarZ={-7.6} dish={[-1.8, 7.9, -1.5]} wallRadius={4.27} wallY={2.65} wallHeight={4.0} />
       {/* Reinforced circular foundation */}
       <mesh position={[0, 0.38, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[5.2, 5.5, 0.75, 32]} />
@@ -307,6 +550,8 @@ export function PaatiKitchenHabitat() {
 export function LunarGreenhouse() {
   return (
     <group>
+      <ModuleDetails accent="#6ee1ad" ringRadius={4.95} ringY={0.72} solarZ={-7.4} dish={[-4.6, 0.7, -1]} wallRadius={4.12} wallY={1.15} wallHeight={1.1} />
+      <GreenhouseTomatoes />
       {/* Circular greenhouse foundation */}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[4.8, 5.1, 0.7, 32]} />
@@ -326,8 +571,6 @@ export function LunarGreenhouse() {
           color="#83d9c9"
           metalness={0.12}
           roughness={0.08}
-          transmission={0.72}
-          thickness={0.35}
           transparent
           opacity={0.38}
           side={THREE.DoubleSide}
@@ -410,6 +653,7 @@ export function LunarGreenhouse() {
 export function ResearchStation() {
   return (
     <group>
+      <ModuleDetails accent="#69c8ff" ringRadius={5.3} ringY={0.72} solarZ={-7.6} dish={[6.4, 0, -1]} />
       {/* Reinforced landing foundation */}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[5.0, 5.3, 0.7, 32]} />
@@ -879,6 +1123,57 @@ export function LunarNavigationBeacon({
   );
 }
 
+// 13.5: big boulders on the outer ring of the world. One batch, no shadows.
+const FAR_ROCK_COUNT = 70;
+
+function FarRocks() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const instances = mesh.current;
+    if (!instances) return;
+
+    let seed = 99;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    let placed = 0;
+
+    for (let attempt = 0; attempt < FAR_ROCK_COUNT * 10 && placed < FAR_ROCK_COUNT; attempt++) {
+      const angle = random() * Math.PI * 2;
+      const distance = 78 + random() * 24;
+      const x = Math.cos(angle) * distance;
+      const z = Math.sin(angle) * distance;
+      if (Math.abs(x) > 104 || Math.abs(z) > 104) continue;
+
+      const scale = 0.9 + Math.pow(random(), 2) * 2.6;
+      dummy.position.set(x, getLunarGroundHeight(x, z) + scale * 0.2, z);
+      dummy.rotation.set(random() * Math.PI, random() * Math.PI * 0.7, 0);
+      dummy.scale.set(scale * 1.3, scale * 0.8, scale);
+      dummy.updateMatrix();
+      instances.setMatrixAt(placed, dummy.matrix);
+
+      color.set("#6b6c72").multiplyScalar(0.7 + random() * 0.5);
+      instances.setColorAt(placed, color);
+      placed++;
+    }
+
+    instances.count = placed;
+    instances.instanceMatrix.needsUpdate = true;
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
+  }, []);
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, FAR_ROCK_COUNT]} frustumCulled={false}>
+      <dodecahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial roughness={1} flatShading />
+    </instancedMesh>
+  );
+}
+
 export function LunarMountains() {
   const geometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(240, 38, 160, 24);
@@ -952,6 +1247,29 @@ export function LunarMountains() {
           flatShading
         />
       </mesh>
+
+      {/* East and south ranges, so every direction has a horizon */}
+      <mesh
+        geometry={geometry}
+        position={[105, -1.5, -3]}
+        rotation={[0, -Math.PI / 2, 0]}
+        scale={[0.8, 0.8, 0.75]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#6a676c" roughness={1} flatShading />
+      </mesh>
+
+      <mesh
+        geometry={geometry}
+        position={[0, -1.4, 94]}
+        rotation={[0, Math.PI, 0]}
+        scale={[0.9, 0.75, 0.8]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#625f66" roughness={1} flatShading />
+      </mesh>
+
+      <FarRocks />
 
       {/* Side mountain range */}
       <mesh
