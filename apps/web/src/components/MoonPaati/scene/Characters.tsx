@@ -1,0 +1,230 @@
+﻿"use client";
+
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { getLunarGroundHeight } from "./world";
+
+// 14.2/14.3: Paati and the robot companion.
+// model: null shows the built-in stand-in. Set it to a path like "/models/paati.glb" to use a real model.
+type Character = {
+  id: "paati" | "robot";
+  x: number;
+  z: number;
+  height: number;
+  faceX: number;
+  faceZ: number;
+  model: string | null;
+};
+
+const CHARACTERS: Character[] = [
+  { id: "paati", x: -2.8, z: -13.2, height: 3.5, faceX: 0, faceZ: 12, model: null },
+  { id: "robot", x: 3, z: 3, height: 1.7, faceX: 0, faceZ: 12, model: null },
+];
+
+function enableShadows(root: THREE.Object3D) {
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
+}
+
+// Loads a real model and fits it to the wanted height with its feet on the ground.
+function ModelFigure({ url, height }: { url: string; height: number }) {
+  const { scene } = useGLTF(url);
+  const model = useMemo(() => scene.clone(true), [scene]);
+
+  useLayoutEffect(() => {
+    model.scale.setScalar(1);
+    model.position.set(0, 0, 0);
+    model.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+
+    if (Number.isFinite(size.y) && size.y > 0.0001) {
+      const scale = height / size.y;
+      model.scale.setScalar(scale);
+      model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    }
+    enableShadows(model);
+  }, [model, height]);
+
+  return <primitive object={model} />;
+}
+
+function PaatiStandIn() {
+  return (
+    <group>
+      {/* Skirt */}
+      <mesh position={[0, 0.65, 0]}>
+        <cylinderGeometry args={[0.36, 0.56, 1.3, 20]} />
+        <meshStandardMaterial color="#8a5a2b" roughness={0.9} />
+      </mesh>
+      {/* Green blouse */}
+      <mesh position={[0, 1.7, 0]}>
+        <cylinderGeometry args={[0.34, 0.4, 0.95, 20]} />
+        <meshStandardMaterial color="#6f9a4a" roughness={0.85} />
+      </mesh>
+      {/* Arms */}
+      {[-0.46, 0.46].map((x) => (
+        <mesh key={x} position={[x, 1.6, 0]} rotation={[0, 0, x < 0 ? 0.12 : -0.12]}>
+          <cylinderGeometry args={[0.08, 0.07, 0.9, 10]} />
+          <meshStandardMaterial color="#6f9a4a" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Hands */}
+      {[-0.52, 0.52].map((x) => (
+        <mesh key={x} position={[x, 1.1, 0.02]}>
+          <sphereGeometry args={[0.085, 10, 10]} />
+          <meshStandardMaterial color="#d9a77a" roughness={0.8} />
+        </mesh>
+      ))}
+      {/* Head */}
+      <mesh position={[0, 2.45, 0]}>
+        <sphereGeometry args={[0.3, 20, 16]} />
+        <meshStandardMaterial color="#d9a77a" roughness={0.8} />
+      </mesh>
+      {/* Grey hair and bun */}
+      <mesh position={[0, 2.54, -0.05]} scale={[1, 0.85, 1]}>
+        <sphereGeometry args={[0.32, 20, 16]} />
+        <meshStandardMaterial color="#c9c9cc" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 2.88, -0.12]}>
+        <sphereGeometry args={[0.14, 14, 12]} />
+        <meshStandardMaterial color="#c9c9cc" roughness={0.9} />
+      </mesh>
+      {/* Eyes */}
+      {[-0.1, 0.1].map((x) => (
+        <mesh key={x} position={[x, 2.48, 0.27]}>
+          <sphereGeometry args={[0.03, 8, 8]} />
+          <meshBasicMaterial color="#2a1c14" />
+        </mesh>
+      ))}
+      {/* Walking stick in her right hand */}
+      <mesh position={[0.56, 1.05, 0.05]}>
+        <cylinderGeometry args={[0.03, 0.03, 2.1, 8]} />
+        <meshStandardMaterial color="#7a5230" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function RobotStandIn() {
+  return (
+    <group>
+      {/* Body */}
+      <mesh position={[0, 0.6, 0]} scale={[1, 1.1, 0.9]}>
+        <sphereGeometry args={[0.36, 24, 18]} />
+        <meshStandardMaterial color="#e9eef3" metalness={0.3} roughness={0.4} />
+      </mesh>
+      {/* Blue chest light */}
+      <mesh position={[0, 0.62, 0.3]}>
+        <sphereGeometry args={[0.07, 12, 12]} />
+        <meshBasicMaterial color="#4fc3ff" />
+      </mesh>
+      {/* Head */}
+      <mesh position={[0, 1.28, 0]}>
+        <sphereGeometry args={[0.4, 24, 18]} />
+        <meshStandardMaterial color="#f2f5f8" metalness={0.3} roughness={0.35} />
+      </mesh>
+      {/* Dark face plate */}
+      <mesh position={[0, 1.28, 0.27]} scale={[1, 0.78, 0.55]}>
+        <sphereGeometry args={[0.32, 20, 16]} />
+        <meshStandardMaterial color="#0c1626" metalness={0.5} roughness={0.2} />
+      </mesh>
+      {/* Cyan eyes */}
+      {[-0.13, 0.13].map((x) => (
+        <mesh key={x} position={[x, 1.32, 0.39]}>
+          <sphereGeometry args={[0.065, 12, 12]} />
+          <meshBasicMaterial color="#38e8ff" />
+        </mesh>
+      ))}
+      {/* Side pods */}
+      {[-0.42, 0.42].map((x) => (
+        <mesh key={x} position={[x, 1.28, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.11, 0.11, 0.1, 14]} />
+          <meshStandardMaterial color="#3a8fd9" metalness={0.5} roughness={0.35} />
+        </mesh>
+      ))}
+      {/* Antenna */}
+      <mesh position={[0, 1.78, 0]}>
+        <cylinderGeometry args={[0.015, 0.015, 0.2, 6]} />
+        <meshStandardMaterial color="#8a949e" metalness={0.7} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.9, 0]}>
+        <sphereGeometry args={[0.05, 10, 10]} />
+        <meshBasicMaterial color="#4fc3ff" />
+      </mesh>
+      {/* Arms and feet */}
+      {[-0.46, 0.46].map((x) => (
+        <mesh key={x} position={[x, 0.65, 0]} scale={[0.7, 1.5, 0.7]}>
+          <sphereGeometry args={[0.11, 12, 10]} />
+          <meshStandardMaterial color="#e9eef3" metalness={0.3} roughness={0.4} />
+        </mesh>
+      ))}
+      {[-0.2, 0.2].map((x) => (
+        <mesh key={x} position={[x, 0.12, 0.04]} scale={[1, 0.6, 1.3]}>
+          <sphereGeometry args={[0.14, 12, 10]} />
+          <meshStandardMaterial color="#3a8fd9" metalness={0.5} roughness={0.35} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+// A bobbing gold diamond over a character the player can talk to.
+function TalkMarker({ y }: { y: number }) {
+  const diamond = useRef<THREE.Mesh>(null);
+
+  useFrame((state) => {
+    const mesh = diamond.current;
+    if (!mesh) return;
+    mesh.position.y = y + Math.sin(state.clock.elapsedTime * 2) * 0.15;
+    mesh.rotation.y = state.clock.elapsedTime * 1.5;
+  });
+
+  return (
+    <mesh ref={diamond} position={[0, y, 0]}>
+      <octahedronGeometry args={[0.28, 0]} />
+      <meshBasicMaterial color="#ffc66e" />
+    </mesh>
+  );
+}
+
+function Figure({ item }: { item: Character }) {
+  const group = useRef<THREE.Group>(null);
+  const y = useMemo(() => getLunarGroundHeight(item.x, item.z), [item.x, item.z]);
+  const turn = Math.atan2(item.faceX - item.x, item.faceZ - item.z);
+
+  useLayoutEffect(() => {
+    if (group.current) enableShadows(group.current);
+  }, []);
+
+  return (
+    <group ref={group} position={[item.x, y, item.z]} rotation={[0, turn, 0]}>
+      {item.model ? (
+        <ModelFigure url={item.model} height={item.height} />
+      ) : item.id === "paati" ? (
+        <PaatiStandIn />
+      ) : (
+        <RobotStandIn />
+      )}
+      {item.id === "paati" ? <TalkMarker y={item.height + 0.8} /> : null}
+    </group>
+  );
+}
+
+export default function Characters() {
+  return (
+    <group>
+      {CHARACTERS.map((item) => (
+        <Figure key={item.id} item={item} />
+      ))}
+    </group>
+  );
+}

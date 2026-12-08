@@ -12,6 +12,7 @@ import SceneLighting from "./scene/Lighting";
 import SunInSky from "./scene/Sun";
 import CameraRig from "./scene/CameraRig";
 import SettlementLandmarks from "./scene/Landmarks";
+import Characters from "./scene/Characters";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -334,6 +335,7 @@ function WorldScene({ input, playerPosition, viewMode, collected = [] }: WorldPr
       <LunarTerrain />
       <LunarMountains />
       <SettlementLandmarks />
+      <Characters />
 
       <Rocks />
 
