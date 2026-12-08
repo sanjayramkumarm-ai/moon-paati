@@ -50,6 +50,7 @@ const LANDMARKS = [
   { name: "Paati's Kitchen", position: new THREE.Vector3(0, 0, -17), description: "A warm kitchen waiting to welcome you." },
   { name: "Lunar Greenhouse", position: new THREE.Vector3(-19, 0, -10), description: "A place to grow fresh ingredients." },
   { name: "Research Station", position: new THREE.Vector3(19, 0, -8), description: "Explore the lunar research facility." },
+  { name: "Research Guide Robot", position: new THREE.Vector3(3, 0, 4), description: "Robot: Beep! I am your guide. Ask me whenever you forget what to do next." },
 ];
 
 function Astronaut({ input, playerPosition, viewMode }: WorldProps) {

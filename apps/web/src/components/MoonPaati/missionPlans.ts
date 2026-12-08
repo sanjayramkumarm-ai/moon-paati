@@ -24,7 +24,7 @@ export const MISSION_PLANS: Record<MissionId, MissionPlan> = {
     dish: "PAATI'S KITCHEN - LUNAR TOMATO CURRY",
     unlockText: "Vegetable Curry recipe unlocked",
     steps: [
-      { title: "Get Paati's order from Mission Control", hint: "Walk to the Research Station and press E." },
+      { title: "Get Paati's order from Mission Control", hint: "Press E at the Research Station, or talk to the robot near the start." },
       { title: "Harvest ingredients in the Greenhouse", hint: "Find the 3 glowing ingredients and press E next to each." },
       { title: "Bring the ingredients to Paati's Kitchen", hint: "Walk to Paati's Kitchen and press E." },
     ],

@@ -11,7 +11,7 @@ export const MISSION_STEPS: MissionStep[] = [
   {
     id: "briefing",
     title: "Get Paati's order from Mission Control",
-    hint: "Walk to the Research Station and press E.",
+    hint: "Press E at the Research Station, or talk to the robot near the start.",
     place: "research",
     dialogue:
       "Mission Control: Welcome, astronaut. Paati is making tomato curry and needs curry leaves, tomatoes and green chillies. The Greenhouse has grown them. Collect them and bring them to her kitchen.",
