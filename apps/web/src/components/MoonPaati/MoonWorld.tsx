@@ -12,6 +12,7 @@ import SceneLighting from "./scene/Lighting";
 import SunInSky from "./scene/Sun";
 import CameraRig from "./scene/CameraRig";
 import SettlementLandmarks from "./scene/Landmarks";
+import { interaction, interactionAge, markInteraction } from "./scene/world";
 import Characters from "./scene/Characters";
 import { getGameState, setGameState, useGameState } from "@/lib/gameState";
 import { Stats, useAnimations, useGLTF } from "@react-three/drei";
@@ -53,11 +54,86 @@ const LANDMARKS = [
   { name: "Research Guide Robot", position: new THREE.Vector3(3, 0, 4), description: "Robot: Beep! I am your guide. Ask me whenever you forget what to do next." },
 ];
 
+// 15.1: small bone movements while the astronaut stands still. Values are radians.
+type IdleBone = {
+  bone: THREE.Object3D;
+  base: THREE.Quaternion;
+  motion: (t: number) => [number, number, number];
+};
+
+const IDLE_MOTION: Record<string, (t: number) => [number, number, number]> = {
+  Spine01: (t) => [Math.sin(t * 1.6) * 0.015, 0, 0],
+  Spine02: (t) => [Math.sin(t * 1.6) * 0.02, 0, Math.sin(t * 0.7) * 0.015],
+  neck: (t) => [Math.sin(t * 0.9) * 0.02, Math.sin(t * 0.5) * 0.05, 0],
+  Head: (t) => [Math.sin(t * 1.1 + 1) * 0.03, Math.sin(t * 0.6) * 0.08, 0],
+  LeftArm: (t) => [0, 0, Math.sin(t * 1.6) * 0.02],
+  RightArm: (t) => [0, 0, -Math.sin(t * 1.6) * 0.02],
+  LeftUpLeg: () => [0, 0, 0],
+  LeftLeg: () => [0, 0, 0],
+  RightUpLeg: () => [0, 0, 0],
+  RightLeg: () => [0, 0, 0],
+};
+
+// 15.2: tuning. Clip speed 1 plays the clip as made. If the feet slide forward over the ground, raise
+// the number. If they slide backward, lower it. Lean is how far the body tips forward, in radians.
+const WALK_CLIP_SPEED = 1;
+const RUN_CLIP_SPEED = 1;
+const WALK_LEAN = 0.05;
+const RUN_LEAN = 0.14;
+
+// 15.4: jump pose. If a limb moves the wrong way, change its flip from 1 to -1.
+const JUMP_FLIP_LEGS = 1;
+const JUMP_FLIP_ARMS = 1;
+const JUMP_BONES = ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg", "LeftArm", "RightArm", "RightForeArm"];
+
+// Each jump bone gets its own bend axes, worked out from the model so nothing is guessed.
+type JumpBone = {
+  name: string;
+  bone: THREE.Object3D;
+  base: THREE.Quaternion;
+  side: THREE.Vector3;
+  forward: THREE.Vector3;
+};
+
+// Leg angles: negative swings the thigh forward, positive bends the knee. Arm angles lift the arm outward.
+function jumpPose(name: string, tuck: number, armsUp: number, crouch: number): { useForward: boolean; angle: number } {
+  const L = JUMP_FLIP_LEGS;
+  const A = JUMP_FLIP_ARMS;
+  switch (name) {
+    case "LeftUpLeg": return { useForward: false, angle: -L * (1.1 * tuck + 0.5 * crouch) };
+    case "LeftLeg": return { useForward: false, angle: L * (1.5 * tuck + 0.95 * crouch) };
+    case "RightUpLeg": return { useForward: false, angle: -L * (0.45 * tuck + 0.5 * crouch) };
+    case "RightLeg": return { useForward: false, angle: L * (0.95 * tuck + 0.95 * crouch) };
+    case "LeftArm": return { useForward: true, angle: A * 0.55 * armsUp };
+    case "RightArm": return { useForward: true, angle: -A * 0.55 * armsUp };
+    default: return { useForward: false, angle: 0 };
+  }
+}
+
+const jumpQuat = new THREE.Quaternion();
+const jumpTarget = new THREE.Quaternion();
+const waveQuat = new THREE.Quaternion();
+
+const idleEuler = new THREE.Euler();
+const idleQuat = new THREE.Quaternion();
+
 function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const player = useRef<THREE.Group>(null);
   const modelRoot = useRef<THREE.Group>(null);
   const activeAction = useRef<THREE.AnimationAction | null>(null);
   const verticalVelocity = useRef(0);
+  const idleBones = useRef<IdleBone[]>([]);
+  const idleBlend = useRef(0);
+  const stillTime = useRef(0);
+  const jumpBones = useRef<JumpBone[]>([]);
+  const airBlend = useRef(0);
+  const crouch = useRef(0);
+  const wasAirborne = useRef(false);
+  const lastAirVy = useRef(0);
+  const waveCancel = useRef(-1);
+  const waveActive = useRef(false);
+  const lean = useRef(0);
+  const moveSpeed = useRef(5.5);
 
 
   const { scene, animations } = useGLTF("/models/astronaut.glb");
@@ -113,6 +189,55 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     }
   }, [astronautModel]);
 
+  // 15.4: remember the jump bones' starting pose and work out their bend axes from the model.
+  useLayoutEffect(() => {
+    if (jumpBones.current.length > 0) return;
+    astronautModel.updateWorldMatrix(true, true);
+
+    const worldPos = (name: string) =>
+      astronautModel.getObjectByName(name)?.getWorldPosition(new THREE.Vector3());
+
+    // Forward is the way the toes point.
+    const forward = new THREE.Vector3();
+    for (const side of ["Left", "Right"]) {
+      const toe = worldPos(side + "ToeBase");
+      const foot = worldPos(side + "Foot");
+      if (toe && foot) forward.add(toe.sub(foot));
+    }
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-8) forward.set(0, 0, 1);
+    forward.normalize();
+
+    const sideAxis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), forward);
+    const list: JumpBone[] = [];
+    const worldQuat = new THREE.Quaternion();
+
+    for (const name of JUMP_BONES) {
+      const bone = astronautModel.getObjectByName(name);
+      if (!bone) continue;
+      bone.getWorldQuaternion(worldQuat);
+      worldQuat.invert();
+      list.push({
+        name,
+        bone,
+        base: bone.quaternion.clone(),
+        side: sideAxis.clone().applyQuaternion(worldQuat),
+        forward: forward.clone().applyQuaternion(worldQuat),
+      });
+    }
+    jumpBones.current = list;
+  }, [astronautModel]);
+
+  // 15.1: remember each idle bone's starting pose.
+  useLayoutEffect(() => {
+    const list: IdleBone[] = [];
+    for (const [name, motion] of Object.entries(IDLE_MOTION)) {
+      const bone = astronautModel.getObjectByName(name);
+      if (bone) list.push({ bone, base: bone.quaternion.clone(), motion });
+    }
+    idleBones.current = list;
+  }, [astronautModel]);
+
   useFrame((state, delta) => {
     if (!player.current) return;
     player.current.visible = viewMode === "back";
@@ -151,7 +276,14 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     const moving = Math.abs(x) + Math.abs(z) > 0;
     const sprinting = moving && input.current.sprint;
 
-    const speed = (sprinting ? 9 : 5.5) * Math.min(delta, 0.05);
+    // 15.3: ease between walk speed and run speed so the body follows the animation.
+    if (moving) {
+      const targetSpeed = sprinting ? 9 : 5.5;
+      moveSpeed.current += (targetSpeed - moveSpeed.current) * (1 - Math.exp(-10 * delta));
+    } else {
+      moveSpeed.current = 5.5;
+    }
+    const speed = moveSpeed.current * Math.min(delta, 0.05);
 
     // Move in the selected world direction.
     if (moving) {
@@ -198,11 +330,122 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       if (nextAction) {
         nextAction.reset();
-        nextAction.setEffectiveTimeScale(1);
+
+        // Keep the stride in step when changing between walk and run.
+        const from = activeAction.current;
+        if (from && from !== nextAction) {
+          const progress = from.time / from.getClip().duration;
+          nextAction.time = (progress - Math.floor(progress)) * nextAction.getClip().duration;
+        }
+        nextAction.setEffectiveTimeScale(sprinting ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
         nextAction.fadeIn(0.2).play();
       }
 
       activeAction.current = nextAction;
+    }
+
+    // 15.2: lean forward while moving, upright when standing.
+    const leanTarget = moving ? (sprinting ? RUN_LEAN : WALK_LEAN) : 0;
+    lean.current += (leanTarget - lean.current) * (1 - Math.exp(-8 * delta));
+    if (modelRoot.current) modelRoot.current.rotation.x = lean.current;
+
+    // 15.1: idle breathing and head movement, only while standing still on the ground.
+    if (moving) stillTime.current = 0;
+    else stillTime.current += delta;
+
+    const onGround = player.current.position.y <= groundY + 0.05;
+    const idling = !moving && onGround && stillTime.current > 0.25;
+
+    if (idling) {
+      const t = state.clock.elapsedTime;
+      idleBlend.current += (1 - idleBlend.current) * (1 - Math.exp(-5 * delta));
+
+      for (const item of idleBones.current) {
+        const [ax, ay, az] = item.motion(t);
+        const w = idleBlend.current;
+        idleEuler.set(ax * w, ay * w, az * w);
+        idleQuat.setFromEuler(idleEuler);
+        item.bone.quaternion.copy(item.base).multiply(idleQuat);
+      }
+
+      if (modelRoot.current) {
+        modelRoot.current.position.y = Math.sin(t * 1.6) * 0.012 * idleBlend.current;
+      }
+    } else {
+      idleBlend.current = 0;
+      if (modelRoot.current) modelRoot.current.position.y = 0;
+    }
+
+    // 15.4: tuck in the air, crouch on landing.
+    const airborne = player.current.position.y - groundY > 0.35;
+    if (airborne) {
+      lastAirVy.current = verticalVelocity.current;
+      wasAirborne.current = true;
+    } else if (wasAirborne.current) {
+      wasAirborne.current = false;
+      crouch.current =
+        THREE.MathUtils.clamp(Math.abs(lastAirVy.current) / 4.2, 0.3, 1) * (moving ? 0.5 : 1);
+    }
+
+    airBlend.current += ((airborne ? 1 : 0) - airBlend.current) * (1 - Math.exp(-12 * delta));
+    crouch.current = Math.max(0, crouch.current - delta * 3.5);
+
+    const air = airBlend.current;
+    const dip = crouch.current;
+    const poseWeight = Math.min(1, air + dip);
+
+    if (poseWeight > 0.002) {
+      const rise = verticalVelocity.current / 4.2;
+      const tuck = air * THREE.MathUtils.clamp(0.55 + rise * 0.45, 0.2, 1);
+      const armsUp = air * THREE.MathUtils.clamp(0.6 + rise * 0.4, 0.25, 1);
+      // When no walk or run clip is playing, start from the resting pose so nothing builds up.
+      const clipPlaying = stillTime.current < 0.3;
+
+      for (const item of jumpBones.current) {
+        const pose = jumpPose(item.name, tuck, armsUp, dip);
+        jumpQuat.setFromAxisAngle(pose.useForward ? item.forward : item.side, pose.angle);
+        jumpTarget.copy(item.base).multiply(jumpQuat);
+        if (!clipPlaying) item.bone.quaternion.copy(item.base);
+        item.bone.quaternion.slerp(jumpTarget, poseWeight);
+      }
+    }
+
+    if (modelRoot.current && dip > 0) modelRoot.current.position.y -= 0.14 * dip;
+
+    // 15.6: wave at people, reach for things. Walking away cancels it.
+    {
+      const since = interactionAge();
+      const isWave = /kitchen|robot|research/.test(interaction.name);
+      const span = isWave ? 2 : 1;
+      if (moving && since < span) waveCancel.current = interaction.time;
+
+      const p = since / span;
+      const env =
+        p < 1 && waveCancel.current !== interaction.time && !airborne
+          ? Math.min(1, p * 6, (1 - p) * 6)
+          : 0;
+      const arm = jumpBones.current.find((item) => item.name === "RightArm");
+      const forearm = jumpBones.current.find((item) => item.name === "RightForeArm");
+
+      if (env > 0 && arm) {
+        if (isWave) {
+          waveQuat.setFromAxisAngle(arm.forward, -JUMP_FLIP_ARMS * 2.0 * env);
+        } else {
+          waveQuat.setFromAxisAngle(arm.side, -JUMP_FLIP_LEGS * 1.1 * env);
+        }
+        arm.bone.quaternion.copy(arm.base).multiply(waveQuat);
+
+        if (forearm && isWave) {
+          waveQuat.setFromAxisAngle(forearm.forward, Math.sin(state.clock.elapsedTime * 11) * 0.45 * env);
+          forearm.bone.quaternion.copy(forearm.base).multiply(waveQuat);
+        }
+        waveActive.current = true;
+      } else if (waveActive.current) {
+        // Put the arm back to its normal pose when the wave ends.
+        waveActive.current = false;
+        if (arm) arm.bone.quaternion.copy(arm.base);
+        if (forearm) forearm.bone.quaternion.copy(forearm.base);
+      }
     }
 
     // Keep the shared player position updated for interactions.
@@ -433,6 +676,7 @@ export default function MoonWorld() {
     missionId !== "vegetable-hunt" && findNearbyPickup(playerPosition.current, collectedRef.current) !== null;
 
   const runInteraction = (placeName: string, description: string) => {
+    markInteraction(placeName);
     if (missionId !== "vegetable-hunt") {
       const isKitchenSetup = missionId === "kitchen-setup";
       const kitchen = LANDMARKS.find((place) => place.name.toLowerCase().includes("kitchen"));
