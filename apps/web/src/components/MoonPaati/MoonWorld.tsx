@@ -308,6 +308,16 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
 
       pushOutOfHabitats(player.current.position, 0.6);
 
+      // 16.6/16.7: stay on the ground over slopes. Drops bigger than the limit become a fall.
+      if (grounded && verticalVelocity.current <= 0) {
+        const nextGround =
+          getLunarGroundHeight(player.current.position.x, player.current.position.z) + 0.08;
+        const stepLimit = 0.5;
+        if (player.current.position.y - nextGround < stepLimit) {
+          player.current.position.y = nextGround;
+        }
+      }
+
       // Rotate smoothly towards the direction of travel.
       const targetRotation = Math.atan2(direction.x, direction.z);
 
