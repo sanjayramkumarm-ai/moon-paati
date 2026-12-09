@@ -114,6 +114,9 @@ const jumpQuat = new THREE.Quaternion();
 const jumpTarget = new THREE.Quaternion();
 const waveQuat = new THREE.Quaternion();
 
+// 16.9: one shared vector for the walk direction, so no new object is created every frame.
+const moveDirection = new THREE.Vector3();
+
 const idleEuler = new THREE.Euler();
 const idleQuat = new THREE.Quaternion();
 
@@ -298,7 +301,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
     if (moving) {
       const lookX = Math.sin(cameraLook.yaw);
       const lookZ = Math.cos(cameraLook.yaw);
-      const direction = new THREE.Vector3(
+      const direction = moveDirection.set(
         lookX * -z - lookZ * x,
         0,
         lookZ * -z + lookX * x
