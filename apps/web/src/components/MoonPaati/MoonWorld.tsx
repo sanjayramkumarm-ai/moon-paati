@@ -122,6 +122,7 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
   const modelRoot = useRef<THREE.Group>(null);
   const activeAction = useRef<THREE.AnimationAction | null>(null);
   const verticalVelocity = useRef(0);
+  const jumpBuffer = useRef(0);
   const idleBones = useRef<IdleBone[]>([]);
   const idleBlend = useRef(0);
   const stillTime = useRef(0);
@@ -253,9 +254,17 @@ function Astronaut({ input, playerPosition, viewMode }: WorldProps) {
       player.current.position.y <= groundY + 0.025 &&
       verticalVelocity.current <= 0;
 
-    if (input.current.jump && grounded) {
-      verticalVelocity.current = 4.2;
+    // 16.3: a Space press is remembered for 0.12 s only, so a press in mid-air cannot jump later.
+    if (input.current.jump) {
+      jumpBuffer.current = 0.12;
       input.current.jump = false;
+    }
+    if (jumpBuffer.current > 0) {
+      jumpBuffer.current -= delta;
+      if (grounded) {
+        verticalVelocity.current = 4.2;
+        jumpBuffer.current = 0;
+      }
     }
 
     verticalVelocity.current -= 2.4 * Math.min(delta, 0.05);
